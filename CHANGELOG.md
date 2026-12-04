@@ -16,6 +16,10 @@ adheres to _[Semantic Versioning][semver]_.
   None of the published specifications has an embargo with a deadline, so their
   results are unchanged. The validator has 83 rules: 47 errors and 36 warnings.
 
+### Changed
+
+- `grammar/v2/README.md`, `toolchain/fhir_mapping_table.md` and the V-15 entries in `docs/DSL_TOOLCHAIN_REFERENCE.md` brought up to date.
+
 ## [2.5.1] - 2026-11-13
 
 ### Changed

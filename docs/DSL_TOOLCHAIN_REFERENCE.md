@@ -55,7 +55,7 @@ The original 15 rules:
 | V-12 | §7.5.2 | Federation members reference declared communities |
 | V-13 | §7.9.4 | Pessimistic enforcement must declare a mechanism |
 | V-14 | §7.9.1 | PolicyRef target exists in community scope |
-| V-15 | §7.10.1| Delegation obligation traces back to a CommitmentDecl |
+| V-15 | §7.10.1| The token a delegation transfers has an origin: a Commitment that names it, or a Role that holds it |
 
 Added before v2.0.0 (33; v2.0.0 has 48 rules in all):
 - Errors: `V-17` (a burden whose action an embargo prohibits);
@@ -2066,9 +2066,7 @@ python el_kripke.py    # runs synthetic consent scenario (§C.2 only)
 
 **Validator:**
 - V-03 uses items*=StepBodyItem structure; checks ActorRef in items list
-- V-15 checks obligation text against CommitmentDecl only (not mid-chain);
-  this is intentional but means obligations that enter only via delegation
-  (no explicit commitment) will trigger the rule
+- V-15 passes a token group if one member has an origin, and V-16a does not check the others, since it counts membership in a delegated group as backing; a delegation that names no token is checked by matching its obligation text against Commitments
 
 **Reasoner:**
 - `can_perform()` is static only — does not model runtime token changes

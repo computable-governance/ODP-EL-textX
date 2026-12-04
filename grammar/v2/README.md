@@ -77,6 +77,61 @@ text in "Violation records" in `docs/DSL_TOOLCHAIN_REFERENCE.md`.
   records of refused attempts (recorded by `Runtime.advance()`), once per
   occurrence. Default false.
 
+## 2.4.0: filling a role by an action
+
+Logged as 2.4.0-2 to 2.4.0-6 in `docs/el_grammar_amendments.md`; full
+text in "Filling a role by an action" in `docs/DSL_TOOLCHAIN_REFERENCE.md`.
+
+- **`effect fill <Role> with <Object>`**, a line in an action body (not a
+  Step or ConditionalAction body), one fill per line: `effect fill
+  contractorRole with SupplierA`. When the action is performed, the object
+  comes to fill the role, and the role's `on_join` tokens are granted to
+  it in their declared state.
+- **A refused fill refuses the whole act:** if the role is not declared in
+  exactly one community, if the object or another already fills it, or if
+  `excludes_role` applies either way. There is no leave and no refill.
+- **Validator.** Error `[fill-one-filler]` (one action fills a role
+  twice); warnings `[W-fill-role-filled]`, `[W-fill-excluded-role]` and
+  `[W-fill-not-modelled]`.
+- **Not modelled by the verifier.** The Kripke model does not follow a
+  fill made by an action (row R27 of `docs/ENGINE_VERIFIER_PARITY.md`).
+
+## 2.5.0: permit time limits and responses that act on a permit
+
+Logged as 2.5.0-1 and 2.5.0-2 in `docs/el_grammar_amendments.md`; full
+text in "Permit time limits (2.5.0)" and "Violation responses that suspend
+or expire a permit (2.5.0)" in `docs/DSL_TOOLCHAIN_REFERENCE.md`.
+
+- **A permit's `deadline` is enforced:** a duration (`deadline: "5
+  minutes"`), a date or instant (`deadline: "by 2026-05-20"`) or a duration
+  policy (`deadline: NoticePeriod`). A duration limit is counted from the
+  instance's first activation, and a use past it is refused. A date or
+  instant limit is not checked at use, only at the sweep
+  (`check_live_violations()`), against the caller's `as_at` and only under
+  a `DeadlineClock`. A limit with no measurable duration or date never
+  elapses.
+- **A new permit state, `expired`.** The sweep writes it for a permit whose
+  time is up. It cannot be declared in `state:`, and it is final for that
+  instance: only a new grant brings the permit back.
+- **`suspends:` and `expires:`**, optional lines in a `violation_response`,
+  one Authorization per line, written after any `revokes:` lines and in
+  that order: `suspends: TimedAuth`, `expires: TimedAuth`. `suspends:`
+  moves the permit that Authorization grants from active to pending;
+  `expires:` moves it from active or pending to `expired`. They act only on
+  the instance of its `to_agent`, or of each actor filling its `to_role`.
+- **Restoring a suspended permit.** Under an Authorization with no
+  `on_revocation` embargo it comes back only by `effect activate` or by its
+  triggering event.
+- **Validator.** Error `[response-permit-authority]` (a named Authorization
+  is not granted by the response's `obligates`); warnings
+  `[W-authorization-duration]` (an Authorization's `duration` is recorded
+  and not enforced) and `[W-strict-timed-permit]` (a strict burden whose
+  discharge needs a permit with a time limit can get stuck).
+- **Not modelled by the verifier.** The Kripke model has no permit time and
+  reads neither `suspends:` nor `expires:` (rows R28 and R31 of
+  `docs/ENGINE_VERIFIER_PARITY.md`). For a strict burden that needs such a
+  permit, `GET /obligations/{token_name}/status` answers `compelled: null`.
+
 ## Known Gaps
 
 The remaining gaps are semantic precision items rather than missing
