@@ -5,6 +5,17 @@ All _notable_ changes to this project will be documented in this file.
 The format is based on _[Keep a Changelog][keepachangelog]_, and this project
 adheres to _[Semantic Versioning][semver]_.
 
+## [Unreleased]
+
+### Added
+
+- The validator warning `[W-embargo-deadline]`: an embargo with a `deadline` (a
+  duration, a date or a policy name, top-level or role-scoped) is reported,
+  because the deadline is recorded and not enforced, so the prohibition is not
+  lifted when that time is up. Advisory. No engine, verifier or grammar change.
+  None of the published specifications has an embargo with a deadline, so their
+  results are unchanged. The validator has 83 rules: 47 errors and 36 warnings.
+
 ## [2.5.1] - 2026-11-13
 
 ### Changed

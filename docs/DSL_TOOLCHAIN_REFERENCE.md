@@ -12,7 +12,7 @@ ComputableGovernance stack. Intended as project context for future sessions.
 ```
 el_grammar.tx     — textX grammar defining the DSL syntax
 el_parser.py      — loads grammar, parses .el files, invokes validator
-el_validator.py   — 82 rules (47 errors, 35 warnings) checked at specification time
+el_validator.py   — 83 rules (47 errors, 36 warnings) checked at specification time
 el_reasoner.py    — governance queries over the static model
 el_kripke.py      — Layer 4 Kripke semantics (modal obligation verification)
 example.el        — payment processing scenario exercising all constructs
@@ -25,7 +25,7 @@ example.el        — payment processing scenario exercising all constructs
 ### What it does
 
 Runs at **specification time**, before any execution. Takes a parsed DSL-EL
-model and checks it against 82 rules: 47 errors and 35 warnings (tags
+model and checks it against 83 rules: 47 errors and 36 warnings (tags
 beginning `[W-`). Each rule in the table below is traced to a clause of
 ISO/IEC 15414:2015; the rules added in 2.1.0 and 2.2.0 end "(clause to be
 confirmed)", and the 2.3.0 ones cite their clauses. Analogous to a compiler's semantic phase — the grammar
@@ -100,6 +100,11 @@ Added in 2.5.0 (3):
   suspend or expire a permit (2.5.0)").
 - Warnings: `[W-authorization-duration]`, `[W-strict-timed-permit]` (see
   "Permit time limits (2.5.0)").
+
+Added since 2.5.1 (1):
+- Warnings: `[W-embargo-deadline]` (an embargo's deadline is recorded and
+  not enforced, so the prohibition is not lifted when that time is up;
+  clause to be confirmed).
 
 ### Usage
 
@@ -1852,7 +1857,7 @@ if conflicts:
 Specification (.el file)
         │
         ▼
-   el_parser.py  ──► el_validator.py (82 rules)
+   el_parser.py  ──► el_validator.py (83 rules)
         │                    │
         │            errors and warnings
         │

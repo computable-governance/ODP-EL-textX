@@ -241,6 +241,9 @@ Rules implemented
   response-permit-authority  2.5.0-2: each Authorization a ViolationResponse
         suspends or expires is granted by its obligates.
                                                      clause to be confirmed
+  W-embargo-deadline  An Embargo with a deadline (top-level or role-scoped,
+        a string or a Policy's name): the deadline is recorded and not
+        enforced. Advisory.                          clause to be confirmed
   AM-31-V1  Authorization authority must be a party.               §6.6.4
   AM-31-V2  Revocable authorization must name an on_revocation
         embargo.                                                   AM-31
@@ -505,6 +508,9 @@ def validate_spec(model) -> List[str]:
 
     # 2.5.0-1 — strict burden discharged only under a timed permit (clause to be confirmed)
     errors.extend(_validate_strict_timed_permit(model))
+
+    # an embargo's deadline is not enforced (clause to be confirmed)
+    errors.extend(_validate_embargo_deadline(model))
 
     # V-17 — Burden/Embargo for_action conflict (§6.4.3, §6.4.4)
     errors.extend(_validate_burden_embargo_conflict(model))
@@ -1563,6 +1569,31 @@ def _validate_strict_timed_permit(model) -> List[str]:
                         f"a time limit ('{limit}'): once the permit's time is up the discharge "
                         f"can be refused, and a strict burden is never violated by the clock, "
                         f"so it can get stuck. {_TYPED_CITATION}")
+    return warnings
+
+
+def _validate_embargo_deadline(model) -> List[str]:
+    """[W-embargo-deadline]: an Embargo (top-level or role-scoped) with a
+    deadline, written as a string (a duration or a date) or as a Policy's
+    name. The deadline is recorded and not enforced: nothing lifts the
+    embargo when that time is up. Advisory."""
+    tokens = list(_collect(model, "DeonticToken"))
+    for el in model.elements:
+        if _cls(el) in ("Community", "Domain", "Federation"):
+            for role in getattr(el, "roles", []) or []:
+                tokens.extend(t for t in getattr(role, "holds_tokens", []) or []
+                              if _cls(t) == "InlineToken")
+    warnings: List[str] = []
+    for tok in tokens:
+        if getattr(tok, "kind", None) != "embargo":
+            continue
+        policy = getattr(tok, "deadline_policy", None)
+        deadline = policy.name if policy is not None else getattr(tok, "deadline", None)
+        if deadline:
+            warnings.append(
+                f"[W-embargo-deadline] Embargo '{tok.name}' has deadline '{deadline}': "
+                f"the deadline is recorded and not enforced, so the prohibition is not "
+                f"lifted when that time is up. {_TYPED_CITATION}")
     return warnings
 
 

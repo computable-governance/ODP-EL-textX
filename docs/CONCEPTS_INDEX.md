@@ -7844,3 +7844,15 @@ recorded (`source: refused_attempt`), a later declaration of the same
 occurrence will be refused as already recorded. Should it be accepted
 instead, for example as a confirmation of the refused attempt? Not
 decided.
+
+---
+
+## An embargo's deadline is not enforced — OPEN FINDING (2026-12-04)
+
+**OPEN FINDING** — An embargo's `deadline` is recorded and not enforced by the
+engine: the embargo stays active, and still refuses the acts it covers, after that
+time is up. The engine's deadline sweeps select eventual burdens and permits only,
+so no sweep reaches an embargo. In the verifier (`toolchain/el_kripke.py`) no rule
+ends or lifts an embargo because of a deadline. Enforcing the deadline would change
+which acts are refused, and needs matching verifier work. The validator warns
+(`[W-embargo-deadline]`).

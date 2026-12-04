@@ -13402,3 +13402,37 @@ a terminate response with `suspends:` and with `expires:` (one test, two cases),
 for a `suspends:` line on a `to_role` grant, and still firing for a non-revocable grant no
 clause names. Full suite, run by the author: 2378 passed, 2 skipped, 1 deselected, 1
 xfailed (see entry 2.5.1-1).
+
+## 2.5.2-1 (embargo deadline warning)
+
+**Status:** IMPLEMENTED. Type: validator warning, new. No grammar, engine, verifier or
+API change.
+
+**Before.** An embargo could be written with a `deadline`. Nothing lifts an embargo
+because of it: an embargo with a deadline stays active after `check_live_violations()` at a
+much later tick. The validator said nothing.
+
+**Now.** `[W-embargo-deadline]` fires once for each embargo declaration with a deadline,
+top-level or role-scoped, written as a string (a duration or a date) or as a policy name:
+
+    [W-embargo-deadline] Embargo '<name>' has deadline '<text or policy name>': the
+    deadline is recorded and not enforced, so the prohibition is not lifted when that time
+    is up. (clause to be confirmed)
+
+It is advisory and goes in the warnings channel. The module rule table in
+`toolchain/el_validator.py` has a row for it. The validator has 83 rules: 47 errors and
+36 warnings.
+
+**Limit.** The warning reports the gap and does not close it: the deadline is still not
+enforced by the engine or read by the verifier for an embargo. See the open finding "An
+embargo's deadline is not enforced" in `docs/CONCEPTS_INDEX.md`.
+
+**Published specifications.** None of the published files has an embargo with a deadline,
+so their results are unchanged and `tests/published_specs_golden.json` is unchanged.
+
+**Files changed:** `toolchain/el_validator.py`, `tests/test_embargo_deadline_warning.py`
+(new), `CHANGELOG.md`, `CLAUDE.md`, `docs/DSL_TOOLCHAIN_REFERENCE.md`,
+`docs/CONCEPTS_INDEX.md`, `docs/el_grammar_amendments.md`.
+
+**Verification:** 9 new test cases in `tests/test_embargo_deadline_warning.py`. Full suite,
+run by the author: 2387 passed, 2 skipped, 1 deselected, 1 xfailed.
