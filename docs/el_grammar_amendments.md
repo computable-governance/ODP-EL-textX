@@ -2230,7 +2230,7 @@ direct community body items, matching the grammar.
 **Verification:** regenerated `scenarios/fhir/generated_governance.el` from
 `toolchain/ai_diagnostic_bundle.json` via `fhir_mapper.py`; parsed and
 validated via `el_parser.parse(..., validate=True)` — 0 errors, confirmed
-locally with `/Users/zoki/miniforge3/bin/python`.
+locally.
 
 **Files changed:** `toolchain/fhir_mapper.py`,
 `scenarios/fhir/generated_governance.el`,
