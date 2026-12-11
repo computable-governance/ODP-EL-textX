@@ -145,6 +145,33 @@ types and `instances:`" in `docs/DSL_TOOLCHAIN_REFERENCE.md`.
 - **Read only by the validator for now.** The engine, runtime and verifier
   do not read it.
 
+## Role labels, `Community.role` and `each` / `one`
+
+Logged as 2.5.2-3 in `docs/el_grammar_amendments.md`; full text in "Role
+labels and `Community.role`" in `docs/DSL_TOOLCHAIN_REFERENCE.md`.
+
+- **A role's name is only a label**, so `A.dev` and `B.dev` are different
+  roles. A role reference (`X fills R`, a federation `member` line's
+  `fills`, `effect fill`, a violation response's `creates_burden_for_role`,
+  `isa`) is looked up per community: the enclosing community's own role,
+  else the one role with that label anywhere, else an error that names each
+  choice.
+- **The qualified form `Community.role`** is accepted on those references,
+  on an Authorization's `to_role` and on an effect's `from` and `to`:
+  `bo fills B.dev`, `effect create duty to B.taker`. The parser keeps only
+  the label in the stored `from_role`, `to_role` and `authorized_role`; the
+  validator checks the community part.
+- **A label that two communities declare** is a warning when nothing names
+  it and an error when anything does, because the run time cannot tell such
+  roles apart yet.
+- **`each` / `one`**, an optional word before the role in `effect create|
+  transfer ... to R` and `transfer ... from R`: `to each developer`,
+  `to one developer`. A bare `to` or `from` on a role whose maximum is not 1
+  is an error (`clone` and `activate` are not checked). The word counts
+  only when more text follows it on its line, so `oneDesk`, `eachDesk` and
+  a role named `one` at the end of a line read as before. The run time does
+  not read it yet.
+
 ## Known Gaps
 
 The remaining gaps are semantic precision items rather than missing

@@ -12,7 +12,7 @@ ComputableGovernance stack. Intended as project context for future sessions.
 ```
 el_grammar.tx     — textX grammar defining the DSL syntax
 el_parser.py      — loads grammar, parses .el files, invokes validator
-el_validator.py   — 91 rules (53 errors, 38 warnings) checked at specification time
+el_validator.py   — 96 rules (57 errors, 39 warnings) checked at specification time
 el_reasoner.py    — governance queries over the static model
 el_kripke.py      — Layer 4 Kripke semantics (modal obligation verification)
 example.el        — payment processing scenario exercising all constructs
@@ -25,7 +25,7 @@ example.el        — payment processing scenario exercising all constructs
 ### What it does
 
 Runs at **specification time**, before any execution. Takes a parsed DSL-EL
-model and checks it against 91 rules: 53 errors and 38 warnings (tags
+model and checks it against 96 rules: 57 errors and 39 warnings (tags
 beginning `[W-`). Each rule in the table below is traced to a clause of
 ISO/IEC 15414:2015; the rules added in 2.1.0 and 2.2.0 end "(clause to be
 confirmed)", and the 2.3.0 ones cite their clauses. Analogous to a compiler's semantic phase — the grammar
@@ -110,6 +110,12 @@ Added since 2.5.1 (9):
   not enforced, so the prohibition is not lifted when that time is up;
   clause to be confirmed); `[W-isa-not-read]`,
   `[W-instances-not-modelled]` (see "Role types and `instances:`").
+
+Added with role labels (5):
+- Errors: `role-label-shared-used`, `role-label-ambiguous`,
+  `role-qualifier-unknown`, `effect-role-needs-each-one` (see "Role labels
+  and `Community.role`"; clause to be confirmed).
+- Warnings: `[W-role-label-shared]` (see the same section).
 
 ### Usage
 
@@ -1375,8 +1381,10 @@ to be confirmed)".
   maximum 0), that is reported, and neither the fillers nor the maximum
   above 1 is reported for it.
 - `role-name-duplicate` is reached only where nothing refers to the name:
-  a reference to a name declared twice fails earlier, at parse time
-  (`name R is not unique`).
+  a reference to a label declared twice in one community fails earlier, at
+  parse time (`name R is not unique`). A label that two different
+  communities declare is looked up per community (see "Role labels and
+  `Community.role`").
 
 **What the run time does not do yet.** The engine, runtime, API and
 verifier do not read `instances:`. A role allowing several occurrences is
@@ -1385,6 +1393,126 @@ has a filler, whatever its maximum, and its messages and the fill
 warnings still say that one object fills a role at a time. See
 `docs/CONCEPTS_INDEX.md`, "The run time and verifier do not read
 `instances:`".
+
+---
+
+## Role labels and `Community.role`
+
+A community role is a placeholder for behaviour defined in its community.
+Its name is only a label, so `A.dev` and `B.dev` are two different roles.
+Before 2.5.2-3 every role reference was looked up across the whole
+specification, and a label that two communities both declared failed to
+load ("name dev is not unique") as soon as anything named it. Now the
+parser looks the label up per community. This is static only: the engine,
+runtime, API and verifier still compare plain labels (see "What the run
+time does not do yet", below).
+
+**Lookup.** These six references are looked up per community:
+- a role filler's role (`X fills R` in a community or federation);
+- a domain filler's role (`X fills R`, `via F`);
+- a federation `member: C ... fills R` line;
+- an `effect fill R with X` role;
+- a violation response's `creates_burden_for_role: R`;
+- a role's `isa R`.
+
+The rule: walk up to the enclosing community, federation or domain (a
+`member` line's `fills` is looked up in its federation). If it declares
+the label, that role is used. Otherwise the one role with that label
+anywhere in the specification is used. A violation response has no
+enclosing body, so it goes straight to the single match. With two or more
+roles and no local one, parsing stops and the message names each choice:
+
+```
+name dev is not unique: write one of A.dev, B.dev.
+```
+
+A `fills` line in a community that names a role declared only in another
+community still resolves (when the label is unique) and is reported as
+before: "names a role not declared in 'C'".
+
+**The qualified form.** Write `Community.role` to name one role exactly:
+
+```
+bo fills B.dev
+creates_burden_for_role: B.dev
+effect transfer reviewDuty from A.dev to B.taker
+authorization au { authority: ann to_role: A.dev grants_permit: pass }
+```
+
+It is accepted on the six references above, on an Authorization's
+`to_role`, and on an effect's `from` and `to`. On a cross-reference, a
+community that does not exist, or one that declares no such role, stops
+parsing. On the three plain-name fields (`to_role`, `from`, `to`) the
+parser keeps only the label in the stored string (`dev`), so the engine
+and the verifier compare exactly what they compared before, and the
+validator checks the community part (`role-qualifier-unknown`). No other
+plain-name field has a qualified form: `actor:`, `assignment_policy for`,
+`excludes_role`, `on_join` / `on_leave`, `assigned_to` and a requirement's
+`for` take a label as before.
+
+**A label that two or more communities declare.** The run time cannot tell
+such roles apart, so until it can, the validator refuses any use of one
+(each message ends "(clause to be confirmed)"):
+
+| Rule | What it checks |
+|---|---|
+| `role-label-shared-used` | A label that two or more communities, federations or domains declare is named by something: a `fills` statement of any kind (plain, `member`, domain), any of the six references, or a plain-name role field (`actor:`, `assignment_policy for`, `excludes_role`, `on_join` / `on_leave`, `assigned_to role`, a requirement's `for`, an effect's `from` / `to`, `to_role`). Qualified or not. One error per label, naming the first use found. |
+| `role-label-ambiguous` | A bare shared label on an effect's `from` / `to` or an Authorization's `to_role`, written outside every community that declares it. Write `Community.role`. |
+| `role-qualifier-unknown` | `Community.role` on one of those three fields, and the community does not exist or does not declare the role. |
+
+| Warning | When |
+|---|---|
+| `[W-role-label-shared]` | A shared label that nothing names outside its own declarations. |
+
+A role's own action naming it with `actor:` is part of its declaration and
+is not a use. One tracked specification has a shared label that nothing
+names: `patientRole` in `referral_scenario.el`, which gets the warning.
+
+**`each` and `one` in an effect.** `effect create` and `effect transfer`
+may put a word before the role they send to, and `transfer` before the role
+it takes from:
+
+```
+effect create reviewDuty to each developer
+effect create reviewDuty to one developer
+effect transfer reviewDuty from one developer to each tester
+```
+
+`each` means every occurrence of the role gets one; `one` means one of
+them, to be claimed.
+
+When the named role's maximum is not 1 (see "Role types and `instances:`";
+a domain's `controlled_role` with no `instances:` line counts as many),
+a bare `to R` on `create` or `transfer`, or a bare `from R` on `transfer`,
+is the error `effect-role-needs-each-one`:
+
+```
+effect create reviewDuty to developer: 'developer' allows up to 10 occurrences; write 'to each developer' (every occurrence gets one) or 'to one developer' (one, to be claimed). (clause to be confirmed)
+```
+
+- The role is looked up as a reference is: `Community.role`, else the
+  enclosing community's own role, else the one role with the label. A name
+  that is no role is not checked.
+- `clone` and `activate` are not checked. Today the engine gives a clone's
+  copy to the performer and ignores its `to` and `from`.
+- The words are accepted on a role whose maximum is 1, too.
+- The word is stored on the effect (`from_spread`, `to_spread`) and the
+  stored role label stays as written. The grammar reads the word only when
+  more text follows it on the same line, so `to oneDesk`, `to eachDesk`,
+  and a role named `one` or `each` at the end of a line read as they
+  always did. A role named `each` or `one` followed by more text on its
+  line is the only reading that changes.
+
+**What the run time does not do yet.** The engine, runtime, API and
+verifier compare labels, so they do not tell two roles with one label
+apart, and they do not read `each` / `one`. Probed: with `ann fills dev` in
+A and `bo fills dev` in B, `ann` may perform an action declared in B's
+`dev`, receives B's `on_join` token, and `effect create ... to B.dev`
+creates the token for both. That is why a used shared label is an error.
+The fill checks, the response-role check and the role-filler performer
+check are keyed by label too, and on a shared label they can give a wrong
+message. See `docs/CONCEPTS_INDEX.md`, "The run time does not tell roles
+with one label apart".
 
 ---
 
@@ -1943,7 +2071,7 @@ if conflicts:
 Specification (.el file)
         │
         ▼
-   el_parser.py  ──► el_validator.py (91 rules)
+   el_parser.py  ──► el_validator.py (96 rules)
         │                    │
         │            errors and warnings
         │

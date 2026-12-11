@@ -7906,3 +7906,39 @@ role none does. These checks look for roles in an element's `roles`, which
 is empty for a domain: a domain keeps its roles in `controlling_roles` and
 `controlled_roles`. A top-level embargo is not affected. What the engine
 and verifier do with an action in a domain role was not checked. Not fixed.
+
+---
+
+## The run time does not tell roles with one label apart — OPEN FINDING (2026-12-12)
+
+**OPEN FINDING** — A community role is a placeholder for behaviour defined in its
+community, and its name is only a label, so `A.dev` and `B.dev` are different roles.
+Since 2.5.2-3 the parser looks a role reference up per community (the enclosing
+community's own role first, else the one role with that label anywhere, else an error
+that names each choice as `Community.role`), and a specification that two communities
+both give a role named `dev` now loads, where it used to fail with "name dev is not
+unique". The engine, runtime, API and verifier did not change: they compare plain
+labels, so they cannot tell the two roles apart. Checked by running a runtime built
+from such a specification (`ann fills dev` in A, `bo fills dev` in B): `ann` may
+perform an action declared in B's `dev`; it receives B's `on_join` token; and an
+`effect create ... to B.dev` creates the token for both `ann` and `bo`. Qualifying a
+reference does not help, because the qualifier is checked by the validator and dropped
+before the run time sees the label.
+
+So, until the run time keys a role by its declaration and not by its label, any use
+of a label that two or more communities declare is an error
+(`[role-label-shared-used]`), and a shared label that nothing names gets the warning
+`[W-role-label-shared]`. This closes the gap in the validator only: a shared label
+that is declared and never named loads, and the run time then merges the roles. One
+tracked specification has such a label, `patientRole` in `referral_scenario.el`
+(declared in two communities, named nowhere).
+
+Also name-keyed and not moved in 2.5.2-3: the fill checks (`[W-fill-role-filled]`,
+`[W-fill-excluded-role]`, `fill-one-filler`), `[W-29]` and the role-filler performer
+checks (`[W-27]`, `[W-28]`). On a shared label they can give a message that is wrong
+for the role meant (for example `[W-fill-role-filled]` says an object already fills
+`dev` when it fills the other community's `dev`). They matter only in a specification
+that already has `[role-label-shared-used]`, and move with the work on occurrences.
+`actor:`, `assignment_policy for`, `excludes_role`, `on_join` / `on_leave`,
+`assigned_to` and a requirement's `for` take no qualified form; every tracked use is
+local.

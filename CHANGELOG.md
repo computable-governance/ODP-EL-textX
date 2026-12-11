@@ -25,8 +25,33 @@ adheres to _[Semantic Versioning][semver]_.
   `[W-isa-not-read]` and `[W-instances-not-modelled]`. The validator has 91
   rules: 53 errors and 38 warnings. None of the published specifications
   gets any of these messages, so their results are unchanged.
+- Role labels are looked up per community. A role reference (`X fills R`, a
+  federation `member` line's `fills`, `effect fill`, a violation response's
+  `creates_burden_for_role`, `isa`) takes the enclosing community's own role,
+  else the one role with that label anywhere, else fails with an error that
+  names each choice as `Community.role`. The qualified form `Community.role`
+  is accepted on those references, on an Authorization's `to_role` and on an
+  effect's `from` and `to`; the parser keeps only the label in the stored
+  strings, so the engine and the verifier compare what they did before.
+- `each` / `one` before the role of `effect create|transfer ... to R` and
+  `transfer ... from R`. A bare `to` or `from` on a role whose maximum is not 1
+  is an error; `clone` and `activate` are not checked. The run time does not
+  read the word yet.
+- The validator errors `role-label-shared-used`, `role-label-ambiguous`,
+  `role-qualifier-unknown` and `effect-role-needs-each-one`, and the warning
+  `[W-role-label-shared]`. The validator has 96 rules: 57 errors and 39
+  warnings. The engine, runtime, API and verifier are unchanged and still
+  compare plain labels, so they cannot tell two roles with one label apart; a
+  shared label that something names is an error until they can.
 
 ### Changed
+
+- Specifications in which two communities declare a role with the same label,
+  and a statement names it, used to fail to load ("name dev is not unique").
+  They now load and get a clear error (`role-label-shared-used`); a shared
+  label that nothing names gets a warning. Of the published specifications,
+  `scenarios/referral/referral_scenario.el` gains one warning
+  (`[W-role-label-shared]`, `patientRole`); the other 29 are unchanged.
 
 - A specification that gives one role several fillers (`fills` or `member
   ... fills`) with no `instances:` line allowing them, or that names one

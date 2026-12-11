@@ -222,6 +222,10 @@
           "Strict burden 'referralInitiationBurden' is discharged by action 'initiateReferral', which has preconditions (\"Patient must have an active episode of care and clinical indication for referral\"): the verifier assumes they hold, so the status route may report it compelled while the engine refuses the discharge. (clause to be confirmed)"
         ],
         [
+          "W-role-label-shared",
+          "Role label 'patientRole' is declared in GPPracticeCommunity and SpecialistPracticeCommunity; the run time does not yet tell these roles apart. (clause to be confirmed)"
+        ],
+        [
           "W-16g",
           "Agent 'SpecialistClinician' has 2 declared parents across all channels: GPClinician (gpToSpecialistDelegation, delegated_from), SpecialistPractice (standing principal_of). Principals are collectively responsible (§7.10.1); delegated_from is itself a self-sufficient static declaration (§6.6.8 NOTE 3) and is counted here even with no backing Delegation. How these authorities combine is application-defined; the toolchain does not compose them. See el_reasoner.all_declared_parents_of(model, 'SpecialistClinician')."
         ],

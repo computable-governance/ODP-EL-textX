@@ -333,6 +333,135 @@ def process_violation_response(vr):
     vr.expires = [item.authorization for item in vr.expires]
 
 
+def _split_role_label(label):
+    """('A', 'dev') for a written 'A.dev'; (None, 'dev') for 'dev'. A
+    missing label stays as it is, so an absent field reads as before."""
+    if label and "." in label:
+        community, _, plain = label.partition(".")
+        return community, plain
+    return None, label
+
+
+def process_deontic_effect(eff):
+    """P14: a written `Community.role` on `from` / `to` is split. The
+    stored from_role / to_role keep only the label, so the engine and the
+    verifier compare the strings they always compared; the community part
+    goes to from_community / to_community for the validator. An absent
+    `each` / `one` word is stored as None."""
+    eff.from_community, eff.from_role = _split_role_label(eff.from_role)
+    eff.to_community, eff.to_role = _split_role_label(eff.to_role)
+    eff.from_spread = eff.from_spread or None
+    eff.to_spread = eff.to_spread or None
+
+
+def process_authorization(auth):
+    """P15: a written `Community.role` on `to_role` is split, as P14."""
+    auth.authorized_role_community, auth.authorized_role = _split_role_label(
+        auth.authorized_role)
+
+
+# ── Role labels: looked up per community ──────────────────────────────────────
+#
+# A role is a placeholder for behaviour defined in its community, and its
+# name is only a label: A.dev and B.dev are different roles. textX's default
+# search takes every role with a label from the whole specification, and
+# refuses a label that two communities declare. These providers look a role
+# reference up per community instead (see RoleLabel in the grammar):
+#   1. a qualified Community.role names that community's role;
+#   2. else the enclosing community, federation or domain's own role with
+#      that label;
+#   3. else the one role with that label anywhere in the specification;
+#   4. else, with two or more, an error that names each as Community.role.
+# A reference with no enclosing body (a violation response) goes straight
+# to 3 and 4. The run time still compares labels only.
+
+_ROLE_HOLDERS = ("Community", "Federation", "Domain")
+
+
+def _enclosing_role_holder(obj):
+    """The Community, Federation or Domain that contains obj, else None."""
+    node = obj
+    while node is not None:
+        if type(node).__name__ in _ROLE_HOLDERS:
+            return node
+        node = getattr(node, "parent", None)
+    return None
+
+
+def _roles_declared_by(element):
+    """The roles a Community, Federation or Domain declares, whether or not
+    the object processors have already moved them out of the raw body."""
+    roles = list(getattr(element, "roles", None) or [])
+    roles += list(getattr(element, "controlling_roles", None) or [])
+    roles += list(getattr(element, "controlled_roles", None) or [])
+    for item in getattr(element, "body_items", None) or []:
+        kind = type(item).__name__
+        if kind == "Role":
+            roles.append(item)
+        elif kind in ("DomainControllingRole", "DomainControlledRole"):
+            roles.append(item.role)
+    seen, unique = set(), []
+    for role in roles:
+        if id(role) not in seen:
+            seen.add(id(role))
+            unique.append(role)
+    return unique
+
+
+def _role_scope(obj, attr, obj_ref):
+    """Scope provider for the six role cross-references."""
+    from textx import get_children, get_model, textx_isinstance
+    from textx.exceptions import TextXSemanticError
+    from textx.scoping.tools import get_parser
+
+    model = get_model(obj)
+
+    def _fail(text):
+        line, col = get_parser(obj).pos_to_linecol(obj_ref.position)
+        raise TextXSemanticError(
+            text, line=line, col=col, filename=getattr(model, "_tx_filename", None))
+
+    label = obj_ref.obj_name
+    community, _, plain = label.rpartition(".")
+    if community:
+        holders = [e for e in model.elements
+                   if type(e).__name__ in _ROLE_HOLDERS and e.name == community]
+        if not holders:
+            _fail(f"Role {label}: no community, federation or domain named "
+                  f"{community}.")
+        found = [r for h in holders for r in _roles_declared_by(h) if r.name == plain]
+        if not found:
+            _fail(f"Role {label}: {community} declares no role named {plain}.")
+        return found[0]
+
+    holder = _enclosing_role_holder(obj)
+    if holder is not None:
+        local = [r for r in _roles_declared_by(holder) if r.name == label]
+        if len(local) == 1:
+            return local[0]
+        if len(local) > 1:
+            _fail(f"name {label} is not unique.")
+
+    anywhere = get_children(
+        lambda x: hasattr(x, "name") and x.name == label
+        and textx_isinstance(x, obj_ref.cls),
+        model)
+    if len(anywhere) == 1:
+        return anywhere[0]
+    if len(anywhere) > 1:
+        choices = ", ".join(
+            f"{getattr(_enclosing_role_holder(r), 'name', '?')}.{label}"
+            for r in anywhere)
+        _fail(f"name {label} is not unique: write one of {choices}.")
+    return None
+
+
+_ROLE_REFERENCES = (
+    "RoleFiller.role", "DomainRoleFiller.role", "MemberRef.fills",
+    "RoleFillEffect.role", "ViolationResponse.burden_role", "Role.type_ref",
+)
+
+
 def process_federation(fed):
     """P9: split body_items into typed sublists; unwrap thin wrappers.
 
@@ -396,6 +525,8 @@ def _build_metamodel():
         'Community':          process_community,           # P11 (AM-41)
         'Evaluation':         process_evaluation,          # P12 (AM-60)
         'ViolationResponse':  process_violation_response,  # P13 (AM-115)
+        'DeonticEffect':      process_deontic_effect,      # P14: Community.role, each/one
+        'Authorization':      process_authorization,       # P15: Community.role
         # 2.1.0-1: match-rule converters. A decimal is held as written
         # (Decimal('4.50'), never a binary float); an integer as int.
         'DecimalNumber':      Decimal,
@@ -403,6 +534,8 @@ def _build_metamodel():
         'DurationCount':      int,   # 2.2.0-4: a comparison's duration count
         'InstanceCount':      int,   # a role's `instances:` bound
     })
+    # Role labels are looked up per community (see _role_scope).
+    mm.register_scope_providers({ref: _role_scope for ref in _ROLE_REFERENCES})
     return mm
 
 

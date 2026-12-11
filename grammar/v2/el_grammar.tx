@@ -637,7 +637,26 @@ JoinLeaveEffect:
  * an actor may perform only the actions of the roles it fills (AM-114).
  */
 RoleFiller:
-    obj=[EnterpriseObject] 'fills' role=[Role]
+    obj=[EnterpriseObject] 'fills' role=[Role:RoleLabel]
+;
+
+/*
+ * RoleLabel — a role's label, with an optional community in front
+ * (Community.role). A role is a placeholder for behaviour defined in its
+ * community, and its name is only a label: A.dev and B.dev are different
+ * roles. Role references (a fills statement, a member line's fills, an
+ * effect fill, a violation response's role, a role's isa) are looked up
+ * per community by el_parser.py: the enclosing community's own role with
+ * that label first, else the one role with that label anywhere, else an
+ * error that names each choice as Community.role. On a plain-name field
+ * (an effect's from and to, an Authorization's to_role) the parser keeps
+ * only the label in the stored string, so the engine and the verifier
+ * compare what they compared before; the validator checks the community
+ * part. The run time still compares labels: it cannot tell two roles
+ * with one label apart (see the validator's shared-label rules).
+ */
+RoleLabel:
+    /[^\d\W]\w*(\.[^\d\W]\w*)?/
 ;
 
 // ----------------------------------------------------------------
@@ -688,7 +707,7 @@ CommunityInteraction:
  */
 Role:
     (interface?='interface')? 'role' name=ID
-    ('isa' type_ref=[Role])?
+    ('isa' type_ref=[Role:RoleLabel])?
     ('description' ':' description=STRING)?
     '{'
         items*=RoleBodyItem
@@ -879,8 +898,21 @@ DeonticReqKind:
  */
 DeonticEffect:
     'effect' operation=TokenOp token=[DeonticToken]
-    ('from' from_role=ID)?
-    ('to' to_role=ID)?
+    ('from' (from_spread=EachOne)? from_role=RoleLabel)?
+    ('to' (to_spread=EachOne)? to_role=RoleLabel)?
+;
+
+/*
+ * EachOne — the word before the role in `to` and `from`: `to each R`
+ * (every occurrence of a role that allows several gets one) or `to one R`
+ * (one of them, to be claimed). The word counts only when more text
+ * follows it on the same line, so a role named oneDesk or eachDesk, and a
+ * role named one or each at the end of a line, read as they always did.
+ * Never write this as plain 'each' | 'one' keywords. Stored on the effect;
+ * the run time does not read it yet.
+ */
+EachOne:
+    /(each|one)(?=[ \t]+[^\d\W])/
 ;
 
 TokenOp : 'create' | 'destroy' | 'transfer' | 'activate' | 'pend' | 'clone' ;
@@ -897,7 +929,7 @@ TokenOp : 'create' | 'destroy' | 'transfer' | 'activate' | 'pend' | 'clone' ;
  * engine applies it from 2.4.0-3.
  */
 RoleFillEffect:
-    'effect' 'fill' role=[Role] 'with' filler=[EnterpriseObject]
+    'effect' 'fill' role=[Role:RoleLabel] 'with' filler=[EnterpriseObject]
 ;
 
 /*
@@ -1025,7 +1057,7 @@ DomainControlledRole:
 ;
 
 DomainRoleFiller:
-    obj=[EnterpriseObject] 'fills' role=[Role]
+    obj=[EnterpriseObject] 'fills' role=[Role:RoleLabel]
     ('via' via=[Federation])?
 ;
 
@@ -1093,7 +1125,7 @@ FedSharedObjective:
 MemberRef:
     'member' ':' community=[Community]
     ('represented_by' represented_by=[CommunityObject])?
-    ('fills' fills=[Role])?
+    ('fills' fills=[Role:RoleLabel])?
 ;
 
 WithdrawalBehaviour:
@@ -1252,7 +1284,7 @@ Authorization:
     'authorization' name=ID '{'
         'authority'                ':' authority=[EnterpriseObject]
         ('to_agent'                ':' authorized_agent=[EnterpriseObject])?
-        ('to_role'                 ':' authorized_role=ID)?
+        ('to_role'                 ':' authorized_role=RoleLabel)?
         'grants_permit'            ':' permit=[DeonticToken]
         ('creates_burden_on_authority' ':' auth_burden=[DeonticToken])?
         ('duration'                ':' duration=STRING)?
@@ -1368,7 +1400,7 @@ ViolationResponse:
         'obligates'        ':' responding_actor=[EnterpriseObject]
         'response_kind'    ':' response_kind=ViolationResponseKind
         ('creates_burden'  ':' creates_burden=[DeonticToken])?
-        ('creates_burden_for_role' ':' burden_role=[Role])?     // AM-115
+        ('creates_burden_for_role' ':' burden_role=[Role:RoleLabel])?
         ('escalate_to'     ':' escalate_to=[EnterpriseObject])?
         (revokes+=RevokesItem)*                                 // AM-115
         (suspends+=SuspendsItem)*                               // 2.5.0: Authorizations suspended

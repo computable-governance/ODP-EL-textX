@@ -565,15 +565,23 @@ intended change):
 - 2.4.0 (2.4.0-2 to 2.4.0-6): an action fills a role (`effect fill
   <Role> with <Object>`, section 5.7); the validator error
   `fill-one-filler` and the warnings `W-fill-role-filled`,
-  `W-fill-excluded-role` and `W-fill-not-modelled`. The validator has 91
-  rules: 53 errors and 38 warnings. The two added in 2.5.0-1 are
+  `W-fill-excluded-role` and `W-fill-not-modelled`. The validator has 96
+  rules: 57 errors and 39 warnings. The two added in 2.5.0-1 are
   `[W-authorization-duration]` and `[W-strict-timed-permit]`; 2.5.0-2
   adds the error `[response-permit-authority]`. The warning
   `[W-embargo-deadline]` says that an embargo's deadline is recorded and
-  not enforced. The newest rules are the role-type ones (2.5.2-2): a
+  not enforced. The role-type rules (2.5.2-2): a
   role's `instances:` line and six errors and two warnings on role counts,
   names and `isa`, read by the validator only (see "Role types and
-  `instances:`" in `docs/DSL_TOOLCHAIN_REFERENCE.md`).
+  `instances:`" in `docs/DSL_TOOLCHAIN_REFERENCE.md`). The newest are the
+  role-label ones (2.5.2-3): role references are looked up per community,
+  `Community.role` is accepted on them, an effect's `from` / `to` and an
+  Authorization's `to_role`, `each` / `one` may precede an effect's role,
+  and four errors and one warning cover a label that two communities
+  declare (an error when anything names it, since the run time compares
+  labels only), a bad qualifier and a bare `to` / `from` on a role with
+  several occurrences (see "Role labels and `Community.role`" in
+  `docs/DSL_TOOLCHAIN_REFERENCE.md`).
 
 Partly implemented: Federation (specifications parse and validate; the
 loader covers Domain members only, see section 7.3 item 3).

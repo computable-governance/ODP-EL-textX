@@ -13505,3 +13505,92 @@ the same before and after, and `tests/published_specs_golden.json` is unchanged.
 
 **Verification:** 50 new test cases in `tests/test_role_instances.py`. Full suite, run by
 the author: 2437 passed, 2 skipped, 1 deselected, 1 xfailed.
+
+## 2.5.2-3 (role labels looked up per community; `Community.role`; `each` / `one`)
+
+**Status:** IMPLEMENTED. Type: grammar change, new; scope providers in the parser; four
+validator errors and one validator warning, new. Static only: no engine, runtime, API,
+verifier, reasoner or mapper change.
+
+**Before.** A role's name was looked up across the whole specification. A label that two
+communities both declared failed to load ("name dev is not unique") as soon as any
+`fills` line, `isa`, `effect fill` or violation response named it. An effect's `to` and
+`from` and an Authorization's `to_role` were plain names with no way to say which
+community's role was meant, and a bare `to R` said nothing about a role that allows
+several occurrences.
+
+**Now.**
+- **A role is a placeholder for behaviour defined in its community; its name is only a
+  label,** so `A.dev` and `B.dev` are different roles.
+- **Lookup per community.** These six references look a label up as follows: a role
+  filler's role, a domain filler's role, a federation `member` line's `fills`, an
+  `effect fill` role, a violation response's `creates_burden_for_role`, and a role's
+  `isa`. The enclosing community, federation or domain is tried first (a `member`
+  line's `fills` is looked up in its federation). If it declares the label, that role
+  is used. Otherwise the one role with that label anywhere in the specification is
+  used. With two or more, parsing stops with an error that names each choice:
+  `name dev is not unique: write one of A.dev, B.dev.` A reference with no enclosing
+  body (a violation response) goes straight to the single match.
+- **Qualified form `Community.role`** (grammar rule `RoleLabel`) is accepted on the six
+  references, on an Authorization's `to_role`, and on an effect's `from` and `to`. On
+  the cross-references a qualifier naming no community, or a community that declares no
+  such role, stops parsing. On the three plain-name fields the parser keeps only the
+  label in `from_role`, `to_role` and `authorized_role`, so the engine and the verifier
+  compare the strings they always compared, and keeps the community in the new fields
+  `from_community`, `to_community` and `authorized_role_community` for the validator.
+  No other plain-name field (`actor:`, `assignment_policy for`, `excludes_role`,
+  `on_join` / `on_leave`, `assigned_to`, a requirement's `for`) has a qualified form.
+- **`each` / `one`.** `effect create|transfer ... to each R`, `... to one R` and
+  `transfer ... from each R` / `from one R`: the word is stored on the effect
+  (`from_spread`, `to_spread`) and the role label stays as written. The grammar rule
+  `EachOne` is a pattern, not two keywords: the word counts only when more text follows
+  it on the same line, so `to oneDesk`, `to eachDesk` and a role named `one` or `each`
+  at the end of a line read as before. A role named `each` or `one` followed by more
+  text on its line is the one reading that changes; no tracked specification has one.
+  The run time does not read the word yet.
+
+| Tag | Kind | When |
+|-----|------|------|
+| `[W-role-label-shared]` | warning | a label that two or more communities, federations or domains declare, named nowhere outside its own declarations |
+| `[role-label-shared-used]` | error | such a label, and something names it: a `fills` statement of any kind, any of the six references, or a plain-name role field (qualified or not). One error per label, naming the first use |
+| `[role-label-ambiguous]` | error | a bare shared label on an effect's `from` / `to` or an Authorization's `to_role`, written outside every community that declares it |
+| `[role-qualifier-unknown]` | error | `Community.role` on those three fields where the community does not exist or does not declare the role |
+| `[effect-role-needs-each-one]` | error | a bare `to` on `create` or `transfer`, or a bare `from` on `transfer`, naming a role whose maximum is not 1 |
+
+Each message ends "(clause to be confirmed)". The validator has 96 rules: 57 errors and 39
+warnings. A role's own `actor:` line, inside its action, is part of its declaration and
+is not a use. `clone` and `activate` are not checked for `each` / `one`: the run time
+gives a clone's copy to the performer and ignores its target. A name that is no role is
+not checked. The label is looked up as a reference is: `Community.role`, else the
+enclosing element's own role, else the one role with the label.
+
+**Changed for existing specifications.** A specification in which two communities
+declare one label and a statement names it used to fail to load; it now loads and gets
+`[role-label-shared-used]`. One label of that kind with nothing naming it gets the
+warning. Of the 30 tracked `.el` files, `scenarios/referral/referral_scenario.el` gains
+one warning (`patientRole`, declared in two communities, named nowhere); every other
+message and every role reference resolves as before.
+
+**Limit.**
+- The run time and verifier still compare labels, so they cannot tell roles with one
+  label apart; that is why a used shared label is an error. See the open finding "The
+  run time does not tell roles with one label apart" in `docs/CONCEPTS_INDEX.md`.
+- The fill checks, the response-role check and the role-filler performer check are
+  still keyed by label; on a shared label they can give a wrong message. They move with
+  the work on occurrences.
+- This changes the last limit of 2.5.2-2 ("a reference to a name declared twice still
+  fails at parse time"): that now holds only for two roles with one label in one
+  community.
+- `each` / `one` are validated, not enforced: no engine or verifier rule reads them.
+
+**Published specifications.** `tests/published_specs_golden.json` gains one entry, the
+`referral_scenario.el` warning above.
+
+**Files changed:** `grammar/v2/el_grammar.tx`, `toolchain/el_domain.py`,
+`toolchain/el_parser.py`, `toolchain/el_validator.py`, `tests/test_role_label_scope.py`
+(new), `tests/test_am89_warnings_channel.py`, `tests/published_specs_golden.json`,
+`grammar/v2/README.md`, `CHANGELOG.md`, `docs/DSL_TOOLCHAIN_REFERENCE.md`,
+`docs/CONCEPTS_INDEX.md`, `docs/el_grammar_amendments.md`, and the repository context file.
+
+**Verification:** 105 new test cases in `tests/test_role_label_scope.py`. Full suite, run
+by the author: 2542 passed, 2 skipped, 1 deselected, 1 xfailed.

@@ -173,6 +173,9 @@ def test_tracked_reference_scenarios_have_no_warnings():
     result = parse("scenarios/referral/referral_scenario.el", validate=True)
     assert result.ok, result.errors
     assert _without_strict_gaps(result.warnings) == [
+        "[W-role-label-shared] Role label 'patientRole' is declared in "
+        "GPPracticeCommunity and SpecialistPracticeCommunity; the run time does not "
+        "yet tell these roles apart. (clause to be confirmed)",
         "[W-16g] Agent 'SpecialistClinician' has 2 declared parents across all "
         "channels: GPClinician (gpToSpecialistDelegation, delegated_from), "
         "SpecialistPractice (standing principal_of). Principals are collectively "

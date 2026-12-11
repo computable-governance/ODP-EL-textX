@@ -845,8 +845,19 @@ class DeonticEffect(_ELParentable):
     """
     operation: str            = ""    # TokenOp
     token:     Optional[object] = None  # → DeonticToken ref
+    # The stored role strings are bare labels: the parser splits a written
+    # `Community.role` into the label (here) and the community (below), so
+    # the engine and the verifier compare what they always compared.
     from_role: Optional[str]  = None
     to_role:   Optional[str]  = None
+    # `each` or `one` written before the role, else None. Read by the
+    # validator only; the run time does not read it yet.
+    from_spread: Optional[str] = None
+    to_spread:   Optional[str] = None
+    # The community part of a qualified role, else None. Read by the
+    # validator only.
+    from_community: Optional[str] = None
+    to_community:   Optional[str] = None
 
 
 @dataclass
@@ -1306,7 +1317,10 @@ class Authorization(_ELParentable):
     name:                  str            = ""
     authority:             Optional[object] = None   # → EnterpriseObject
     authorized_agent:      Optional[object] = None   # → EnterpriseObject
-    authorized_role:       Optional[str]   = None    # AM-31: plain ID, alt. to authorized_agent
+    authorized_role:       Optional[str]   = None    # role label, alt. to authorized_agent
+    # The community part of a written `Community.role`, else None. The
+    # parser keeps only the label in authorized_role. Read by the validator only.
+    authorized_role_community: Optional[str] = None
     permit:                Optional[object] = None   # → DeonticToken (permit)
     auth_burden:           Optional[object] = None   # → DeonticToken (burden)
     duration:              Optional[str]   = None

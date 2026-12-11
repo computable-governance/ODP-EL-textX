@@ -266,6 +266,26 @@ Rules implemented
   W-instances-not-modelled  A Community or Federation role whose maximum is
         above 1: the run time and verifier treat it as one role. Advisory.
                                                      clause to be confirmed
+  W-role-label-shared  A role label that two or more Communities,
+        Federations or Domains declare and nothing names outside its own
+        declarations: the run time does not tell the roles apart. Advisory.
+                                                     clause to be confirmed
+  role-label-shared-used  A role label that two or more Communities,
+        Federations or Domains declare and something names (a fills
+        statement of any kind, a role cross-reference, a plain-name role
+        field; qualified or not). One error per label.
+                                                     clause to be confirmed
+  role-label-ambiguous  A bare label on a plain-name role field (effect
+        from / to, Authorization to_role) that two or more communities
+        declare, written outside all of them: write Community.role.
+                                                     clause to be confirmed
+  role-qualifier-unknown  A written Community.role on a plain-name role
+        field whose community does not exist or does not declare the role.
+                                                     clause to be confirmed
+  effect-role-needs-each-one  `effect create|transfer ... to R` or
+        `transfer ... from R` with no `each` / `one`, where R allows other
+        than one occurrence. clone and activate are not checked.
+                                                     clause to be confirmed
   AM-31-V1  Authorization authority must be a party.               §6.6.4
   AM-31-V2  Revocable authorization must name an on_revocation
         embargo.                                                   AM-31
@@ -445,6 +465,14 @@ def validate_spec(model) -> List[str]:
     errors.extend(_validate_role_name_duplicate(model))
     errors.extend(_validate_isa_not_read(model))
     errors.extend(_validate_instances_not_modelled(model))
+
+    # Role labels: looked up per community; a label shared by two or more
+    # communities; Community.role on plain-name fields; each / one.
+    errors.extend(_validate_role_label_shared(model))
+    errors.extend(_validate_role_label_shared_used(model))
+    errors.extend(_validate_role_label_ambiguous(model))
+    errors.extend(_validate_role_qualifier(model))
+    errors.extend(_validate_effect_role_each_one(model))
 
     # V-16a — TokenGroup member provenance check (§6.4.2)
     errors.extend(_validate_token_group_provenance(model))
@@ -2289,10 +2317,11 @@ def _validate_domain_controlling_controlled(model) -> List[str]:
     one controlled_role, each filled by at least one DomainRoleFiller
     ('fills') resolving to that role.
 
-    Identity comparison (`is`), not equality: role=[Role] cross-references
-    resolve globally (no custom scope_provider — same behaviour as
-    MemberRef.fills), so a same-named role declared in a different domain
-    could otherwise slip past a value-equality or name-string check.
+    Identity comparison (`is`), not equality: a role cross-reference
+    resolves to the enclosing element's own role first, else to the one
+    role with that label anywhere (see RoleLabel in the grammar), so a
+    same-named role declared in a different domain could otherwise slip
+    past a value-equality or name-string check.
     Plain dataclasses here use default value-based __eq__, so `in`/`==`
     would risk a false positive; `is` against this domain's own
     controlling_roles/controlled_roles is the only check that actually
@@ -2327,8 +2356,9 @@ def _validate_role_fillers(model) -> List[str]:
     """V-NEW-22 (AM-114): a Community or Federation `obj fills role`
     statement must name a role declared in that same element. (§7.8.2)
 
-    Identity comparison (`is`), as V-NEW-21: role=[Role] resolves
-    globally, so a same-named role of another element could otherwise pass.
+    Identity comparison (`is`), as in the domain rule above: a label no role of this element
+    carries resolves to the one role with that label elsewhere, so a
+    same-named role of another element could otherwise pass.
     """
     errors: List[str] = []
     for kind in ("Community", "Federation"):
@@ -2531,6 +2561,271 @@ def _validate_instances_not_modelled(model) -> List[str]:
             f"occurrences; the run time and verifier treat it as one role until "
             f"occurrences are supported. {_TYPED_CITATION}")
     return warnings
+
+
+# ── Role labels: looked up per community; the same label in two places ───────
+#
+# A role is a placeholder for behaviour defined in its community, and its
+# name is only a label: A.dev and B.dev are different roles. The parser
+# looks a role cross-reference up per community. The engine, runtime and
+# verifier compare labels only, so any use of a label that two communities
+# declare is an error until they can tell such roles apart.
+
+def _holder_of(node) -> Optional[Any]:
+    """The Community, Federation or Domain that contains node, else None."""
+    while node is not None:
+        if _cls(node) in ("Community", "Federation", "Domain"):
+            return node
+        node = getattr(node, "parent", None)
+    return None
+
+
+def _roles_labelled(model, label: str) -> List[Tuple[Any, Any]]:
+    """(element, role) for every declared role with this label."""
+    return [(el, role) for el in _role_holding_elements(model)
+            for role in _declared_roles(el) if role.name == label]
+
+
+def _shared_role_labels(model) -> Dict[str, List[Any]]:
+    """label -> the elements that declare it, for each label that two or more
+    Communities, Federations or Domains declare. A label repeated inside one
+    element is [role-name-duplicate], not shared."""
+    owners: Dict[str, List[Any]] = {}
+    for el in _role_holding_elements(model):
+        for role in _declared_roles(el):
+            named = owners.setdefault(role.name, [])
+            if not any(el is other for other in named):
+                named.append(el)
+    return {label: els for label, els in owners.items() if len(els) > 1}
+
+
+def _names_joined(names: List[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _lookup_role(model, holder, label: str, community: Optional[str] = None):
+    """The role a written label means: Community.role names that community's
+    role; else the enclosing element's own; else the one role with the
+    label anywhere. None when there is none, or two or more with no local
+    one (the ambiguous case has its own rule)."""
+    found = _roles_labelled(model, label)
+    if community:
+        return next((role for el, role in found if el.name == community), None)
+    if holder is not None:
+        local = next((role for el, role in found if el is holder), None)
+        if local is not None:
+            return local
+    return found[0][1] if len(found) == 1 else None
+
+
+def _behaviour_nodes(el) -> List[Tuple[Any, Any]]:
+    """(role, node) for every Action and ConditionalAction a role of the
+    element declares, and (None, step) for every Step of its processes,
+    sub-steps included."""
+    nodes: List[Tuple[Any, Any]] = []
+    for role in _declared_roles(el):
+        nodes.extend((role, a) for a in getattr(role, "actions", None) or [])
+        nodes.extend((role, c) for c in getattr(role, "conditional_actions", None) or [])
+
+    def _steps(steps) -> None:
+        for step in steps or []:
+            nodes.append((None, step))
+            _steps(getattr(step, "sub_steps", None))
+
+    for proc in getattr(el, "processes", None) or []:
+        _steps(getattr(proc, "steps", None))
+    return nodes
+
+
+def _written(community: Optional[str], label: str) -> str:
+    return f"{community}.{label}" if community else label
+
+
+def _plain_role_sites(model) -> List[Tuple[Optional[Any], str, str, Optional[str], str]]:
+    """Every plain-name role field that can be written Community.role:
+    (holder, where, short, community, label). holder is the enclosing
+    element (None for an Authorization); where names the place for a
+    message about that field; short names it for a message about the
+    label."""
+    sites = []
+    for el in _role_holding_elements(model):
+        for _, node in _behaviour_nodes(el):
+            for eff in getattr(node, "deontic_effects", None) or ():
+                effect = f"effect {eff.operation} {_obj_name(eff.token)}"
+                for side in ("from", "to"):
+                    label = getattr(eff, f"{side}_role", None)
+                    if label:
+                        community = getattr(eff, f"{side}_community", None)
+                        written = f"{effect} {side} {_written(community, label)}"
+                        sites.append((el, f"{_cls(el)} '{el.name}': {written}",
+                                      f"{el.name}: '{written}'", community, label))
+    for auth in _collect(model, "Authorization"):
+        label = getattr(auth, "authorized_role", None)
+        if label:
+            community = getattr(auth, "authorized_role_community", None)
+            written = f"to_role: {_written(community, label)}"
+            sites.append((None, f"Authorization '{auth.name}': to_role {_written(community, label)}",
+                          f"Authorization '{auth.name}': '{written}'", community, label))
+    return sites
+
+
+def _role_label_uses(model) -> List[Tuple[str, str]]:
+    """(label, where) for every place a role label is named outside the
+    role's own declaration, in a fixed order: fills statements, member
+    lines, isa, effect fills, then the plain-name fields, then the
+    top-level Authorizations and ViolationResponses. A role's own actions
+    naming it with `actor:` are part of its declaration and are not uses."""
+    uses: List[Tuple[str, str]] = []
+
+    def add(label, where: str) -> None:
+        if label:
+            uses.append((label, where))
+
+    for el in _role_holding_elements(model):
+        for rf in getattr(el, "role_fillers", None) or []:
+            add(_obj_name(rf.role), f"{el.name}: '{_obj_name(rf.obj)} fills {_obj_name(rf.role)}'")
+    for fed in _collect(model, "Federation"):
+        for member in fed.members:
+            if member.fills is not None:
+                add(member.fills.name,
+                    f"{fed.name}: 'member: {_obj_name(member.community)} fills {member.fills.name}'")
+    for el in _role_holding_elements(model):
+        for role in _declared_roles(el):
+            if role.type_ref is not None:
+                add(role.type_ref.name,
+                    f"{el.name}: 'role {role.name} isa {role.type_ref.name}'")
+        for role, node in _behaviour_nodes(el):
+            for fill in getattr(node, "role_fills", None) or ():
+                add(_obj_name(fill.role),
+                    f"{el.name}: 'effect fill {_obj_name(fill.role)} with {_obj_name(fill.filler)}'")
+            for actor in getattr(node, "actors", None) or ():
+                if role is None or actor != role.name:
+                    add(actor, f"{el.name}: 'actor: {actor}'")
+            for req in getattr(node, "deontic_requirements", None) or ():
+                add(getattr(req, "role_name", None),
+                    f"{el.name}: '{req.kind} {_obj_name(req.token)} for {req.role_name}'")
+        for policy in getattr(el, "assignment_policies", None) or []:
+            add(policy.role_name, f"{el.name}: 'assignment_policy for {policy.role_name}'")
+            for rule in getattr(policy, "rules", None) or []:
+                add(getattr(rule, "excluded_role_name", None),
+                    f"{el.name}: 'excludes_role {getattr(rule, 'excluded_role_name', '')}'")
+        for jle in getattr(el, "join_leave_effects", None) or []:
+            add(jle.role_name, f"{el.name}: '{jle.kind} {jle.role_name}'")
+        objective = getattr(el, "objective", None)
+        for sub in getattr(objective, "sub_objectives", None) or []:
+            if getattr(sub, "assigned_to_kind", None) == "role":
+                add(sub.assigned_to_name,
+                    f"{el.name}: 'sub_objective {sub.name} assigned_to role {sub.assigned_to_name}'")
+    for _, _, short, _, label in _plain_role_sites(model):
+        add(label, short)
+    for vr in _collect(model, "ViolationResponse"):
+        role = getattr(vr, "burden_role", None)
+        if role is not None:
+            add(role.name, f"ViolationResponse '{vr.name}': 'creates_burden_for_role: {role.name}'")
+    return uses
+
+
+def _validate_role_label_shared(model) -> List[str]:
+    """[W-role-label-shared]: a label that two or more Communities,
+    Federations or Domains declare, and that nothing names outside its own
+    declarations. Advisory: the run time does not yet tell the roles apart.
+    A label that is named is [role-label-shared-used]'s."""
+    used = {label for label, _ in _role_label_uses(model)}
+    return [
+        f"[W-role-label-shared] Role label '{label}' is declared in "
+        f"{_names_joined([el.name for el in els])}; the run time does not yet tell "
+        f"these roles apart. {_TYPED_CITATION}"
+        for label, els in _shared_role_labels(model).items() if label not in used
+    ]
+
+
+def _validate_role_label_shared_used(model) -> List[str]:
+    """[role-label-shared-used]: a label that two or more Communities,
+    Federations or Domains declare, and that something names: a fills
+    statement of any kind, a role cross-reference or a plain-name role
+    field, qualified or not. One error per label, naming the first use.
+    Until the run time tells such roles apart, a shared label cannot be
+    used."""
+    first: Dict[str, str] = {}
+    for label, where in _role_label_uses(model):
+        first.setdefault(label, where)
+    return [
+        f"[role-label-shared-used] Role label '{label}' is declared in "
+        f"{_names_joined([el.name for el in els])} and is used ({first[label]}); the run "
+        f"time cannot tell these roles apart yet, so rename one. {_TYPED_CITATION}"
+        for label, els in _shared_role_labels(model).items() if label in first
+    ]
+
+
+def _validate_role_label_ambiguous(model) -> List[str]:
+    """[role-label-ambiguous]: a bare label on a plain-name role field
+    (effect from / to, Authorization to_role) that two or more communities
+    declare, written outside all of them. The parser cannot choose, as it
+    does for a cross-reference; write Community.role."""
+    shared = _shared_role_labels(model)
+    errors: List[str] = []
+    for holder, where, _, community, label in _plain_role_sites(model):
+        owners = shared.get(label)
+        if community or owners is None or any(holder is el for el in owners):
+            continue
+        choices = " or ".join(f"{el.name}.{label}" for el in owners)
+        errors.append(
+            f"[role-label-ambiguous] {where}: '{label}' is declared in "
+            f"{_names_joined([el.name for el in owners])}; write {choices}. {_TYPED_CITATION}")
+    return errors
+
+
+def _validate_role_qualifier(model) -> List[str]:
+    """[role-qualifier-unknown]: a written Community.role on a plain-name
+    role field whose community does not exist, or does not declare that
+    role. (On a cross-reference the parser refuses it.)"""
+    holders = {el.name: el for el in _role_holding_elements(model)}
+    errors: List[str] = []
+    for _, where, _, community, label in _plain_role_sites(model):
+        if not community:
+            continue
+        if community not in holders:
+            why = f"no community, federation or domain named '{community}'"
+        elif not any(role.name == label for role in _declared_roles(holders[community])):
+            why = f"{_cls(holders[community])} '{community}' declares no role '{label}'"
+        else:
+            continue
+        errors.append(f"[role-qualifier-unknown] {where}: {why}. {_TYPED_CITATION}")
+    return errors
+
+
+def _validate_effect_role_each_one(model) -> List[str]:
+    """[effect-role-needs-each-one]: `effect create|transfer ... to R`, or
+    `transfer ... from R`, with no `each` or `one`, where R allows other
+    than exactly one occurrence. clone and activate are not checked: the
+    run time gives a clone's copy to the performer and ignores its target.
+    A name that is no role is not checked here."""
+    errors: List[str] = []
+    for el in _role_holding_elements(model):
+        for _, node in _behaviour_nodes(el):
+            for eff in getattr(node, "deontic_effects", None) or ():
+                if eff.operation not in ("create", "transfer"):
+                    continue
+                sides = [("to", eff.to_role, eff.to_community, eff.to_spread, "gets one", "to be claimed")]
+                if eff.operation == "transfer":
+                    sides.append(("from", eff.from_role, eff.from_community, eff.from_spread,
+                                  "gives one", "to be chosen"))
+                for side, label, community, spread, every, single in sides:
+                    if not label or spread:
+                        continue
+                    role = _lookup_role(model, el, label, community)
+                    if role is None or not _instances_usable(role) or role.max_instances == 1:
+                        continue
+                    allowed = ("any number of" if role.max_instances is None
+                               else f"up to {role.max_instances}")
+                    written = _written(community, label)
+                    errors.append(
+                        f"[effect-role-needs-each-one] {_cls(el)} '{el.name}': effect "
+                        f"{eff.operation} {_obj_name(eff.token)} {side} {written}: '{label}' "
+                        f"allows {allowed} occurrences; write '{side} each {written}' "
+                        f"(every occurrence {every}) or '{side} one {written}' "
+                        f"(one, {single}). {_TYPED_CITATION}")
+    return errors
 
 
 def _validate_obligation_chain(
