@@ -15,9 +15,23 @@ adheres to _[Semantic Versioning][semver]_.
   lifted when that time is up. Advisory. No engine, verifier or grammar change.
   None of the published specifications has an embargo with a deadline, so their
   results are unchanged. The validator has 83 rules: 47 errors and 36 warnings.
+- A role's `instances:` line (`3`, `1..10`, `0..1`, `0..*`): how many
+  occurrences of the role the community may have. With no line a role has
+  exactly one; a domain's `controlled_role` takes any number. Only the
+  validator reads it: the engine, runtime and verifier do not.
+- The validator errors `instances-repeated-line`, `instances-min-above-max`,
+  `instances-zero-maximum`, `instances-too-many-fillers`,
+  `instances-duplicate-filler` and `role-name-duplicate`, and the warnings
+  `[W-isa-not-read]` and `[W-instances-not-modelled]`. The validator has 91
+  rules: 53 errors and 38 warnings. None of the published specifications
+  gets any of these messages, so their results are unchanged.
 
 ### Changed
 
+- A specification that gives one role several fillers (`fills` or `member
+  ... fills`) with no `instances:` line allowing them, or that names one
+  filler twice for a role, is now invalid. Add `instances:` to the role, or
+  remove the extra line.
 - `grammar/v2/README.md`, `toolchain/fhir_mapping_table.md` and the V-15 entries in `docs/DSL_TOOLCHAIN_REFERENCE.md` brought up to date.
 
 ## [2.5.1] - 2026-11-13

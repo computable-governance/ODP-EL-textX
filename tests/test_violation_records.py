@@ -64,6 +64,7 @@ community C {
         }
     }
     role user {
+        instances: 2
         action use { actor: user requires_permit useP }
         action read { actor: user }
         action other { actor: user }

@@ -697,6 +697,28 @@ Role:
 
 RoleBodyItem:
     HoldsToken | InlineToken | PolicyRef | SubObjectiveRef | Action | ConditionalAction
+    | InstancesDecl
+;
+
+/*
+ * InstancesDecl — how many occurrences of this role type the community
+ * may have: instances: 3, 1..10, 0..1 or 0..*. With no line a role has
+ * exactly one (a domain's controlled_role: any number, set by the
+ * parser). The line is read only by the validator for now: the engine,
+ * runtime and verifier do not read it. InstanceCount is a whole number
+ * not followed by a letter, digit or underscore; 'instances' is not a
+ * reserved word.
+ */
+InstancesDecl:
+    'instances' ':' minimum=InstanceCount (upper=InstanceUpper)?
+;
+
+InstanceUpper:
+    '..' (unbounded='*' | maximum=InstanceCount)
+;
+
+InstanceCount:
+    /[0-9]+(?![0-9A-Za-z_])/
 ;
 
 SubObjectiveRef:

@@ -12,7 +12,7 @@ ComputableGovernance stack. Intended as project context for future sessions.
 ```
 el_grammar.tx     — textX grammar defining the DSL syntax
 el_parser.py      — loads grammar, parses .el files, invokes validator
-el_validator.py   — 83 rules (47 errors, 36 warnings) checked at specification time
+el_validator.py   — 91 rules (53 errors, 38 warnings) checked at specification time
 el_reasoner.py    — governance queries over the static model
 el_kripke.py      — Layer 4 Kripke semantics (modal obligation verification)
 example.el        — payment processing scenario exercising all constructs
@@ -25,7 +25,7 @@ example.el        — payment processing scenario exercising all constructs
 ### What it does
 
 Runs at **specification time**, before any execution. Takes a parsed DSL-EL
-model and checks it against 83 rules: 47 errors and 36 warnings (tags
+model and checks it against 91 rules: 53 errors and 38 warnings (tags
 beginning `[W-`). Each rule in the table below is traced to a clause of
 ISO/IEC 15414:2015; the rules added in 2.1.0 and 2.2.0 end "(clause to be
 confirmed)", and the 2.3.0 ones cite their clauses. Analogous to a compiler's semantic phase — the grammar
@@ -101,10 +101,15 @@ Added in 2.5.0 (3):
 - Warnings: `[W-authorization-duration]`, `[W-strict-timed-permit]` (see
   "Permit time limits (2.5.0)").
 
-Added since 2.5.1 (1):
+Added since 2.5.1 (9):
+- Errors: `instances-repeated-line`, `instances-min-above-max`,
+  `instances-zero-maximum`, `instances-too-many-fillers`,
+  `instances-duplicate-filler`, `role-name-duplicate` (see "Role types
+  and `instances:`"; clause to be confirmed).
 - Warnings: `[W-embargo-deadline]` (an embargo's deadline is recorded and
   not enforced, so the prohibition is not lifted when that time is up;
-  clause to be confirmed).
+  clause to be confirmed); `[W-isa-not-read]`,
+  `[W-instances-not-modelled]` (see "Role types and `instances:`").
 
 ### Usage
 
@@ -1262,9 +1267,12 @@ of its role, and `[W-burden-not-modelled]` gives an on_join hint (see
   hybrid model reads role membership once, at its anchor: a fill made
   before the build is seen, one made after is not.
 - Build-time fills (`fills` statements, `join_role()`, `enroll()`) are not
-  checked: several may fill one role, and `excludes_role` is not applied
-  to them (see `docs/CONCEPTS_INDEX.md`, "Role cardinality" and
-  "Separation of duties").
+  checked at run time: the run time lets several fill one role. The
+  validator checks `fills` statements against the role's `instances:`
+  bounds (see "Role types and `instances:`"), so several `fills`
+  statements for a role with no such line are an error. `excludes_role`
+  is not applied to build-time fills (see `docs/CONCEPTS_INDEX.md`, "Role
+  cardinality" and "Separation of duties").
 
 **Our design decisions, not the standard's.** The standard says what a
 role fill must satisfy, not how a specification makes one happen. These
@@ -1299,6 +1307,84 @@ six choices are ours:
   the original pending); Annex B.1.5.7 (agreeing to purchase from a new
   supplier leads to a fill) and B.2.4 (filling the borrower role yields a
   burden and a permit).
+
+---
+
+## Role types and `instances:`
+
+A community role is a role type. The `instances:` line of its body says
+how many occurrences of it the community may have (2.5.2-2). Only the
+validator reads the line for now.
+
+**Syntax.** Anywhere in a role body, one line:
+
+```
+role reviewerRole {
+    instances: 1..10
+}
+```
+
+The forms are `instances: 3` (exactly three), `1..10`, `0..1` and `0..*`
+(no maximum). The numbers are whole numbers. `instances` is not a
+reserved word. A domain's `controlling_role` and `controlled_role` take
+the same line.
+
+**Defaults**, with no line:
+
+| Role | Minimum | Maximum |
+|------|---------|---------|
+| A community or federation role | 1 | 1 |
+| A domain's `controlling_role` | 1 | 1 |
+| A domain's `controlled_role` | 0 | none |
+
+A written line always wins.
+
+**What is counted.** The distinct fillers of each role declaration,
+compared by name, from:
+- an `X fills R` line in a community, federation or domain body;
+- a federation's `member: C ... fills R` line: the filler is the
+  `represented_by` community object if there is one, else `C`.
+
+A role filled by an action (`effect fill`) is not counted. A community or
+federation `fills` line naming a role not declared there is not counted
+either: it is already reported as such. A role with fewer fillers than its
+minimum is not reported.
+
+**Validator rules.** The standard's clause references for these rules are
+still to be added, as for other untraced rules: each message ends "(clause
+to be confirmed)".
+
+| Rule | What it checks |
+|---|---|
+| `instances-repeated-line` | A role has no more than one `instances:` line. |
+| `instances-min-above-max` | The minimum is not above the maximum (`5..2` is reported). |
+| `instances-zero-maximum` | The line does not allow no occurrences at all (`0` or `0..0`). |
+| `instances-too-many-fillers` | A role has no more distinct fillers than its maximum. |
+| `instances-duplicate-filler` | No filler is named twice for one role: the same `fills` or `member` line twice, or two `via` lines for one domain role. |
+| `role-name-duplicate` | No two roles in one community, federation or domain have one name. |
+
+**Warnings.**
+
+| Warning | When |
+|---|---|
+| `[W-isa-not-read]` | `isa` on a community or a role. |
+| `[W-instances-not-modelled]` | A community or federation role whose maximum is above 1. |
+
+- A duplicate counts once towards the maximum.
+- Where a role's own line is faulty (repeated, minimum above maximum, or
+  maximum 0), that is reported, and neither the fillers nor the maximum
+  above 1 is reported for it.
+- `role-name-duplicate` is reached only where nothing refers to the name:
+  a reference to a name declared twice fails earlier, at parse time
+  (`name R is not unique`).
+
+**What the run time does not do yet.** The engine, runtime, API and
+verifier do not read `instances:`. A role allowing several occurrences is
+treated as one role: `effect fill` is still refused when the role already
+has a filler, whatever its maximum, and its messages and the fill
+warnings still say that one object fills a role at a time. See
+`docs/CONCEPTS_INDEX.md`, "The run time and verifier do not read
+`instances:`".
 
 ---
 
@@ -1857,7 +1943,7 @@ if conflicts:
 Specification (.el file)
         │
         ▼
-   el_parser.py  ──► el_validator.py (83 rules)
+   el_parser.py  ──► el_validator.py (91 rules)
         │                    │
         │            errors and warnings
         │
@@ -2088,8 +2174,10 @@ python el_kripke.py    # runs synthetic consent scenario (§C.2 only)
 - `setting_behaviour` and `community_object` (2.0.0): both are parsed, and
   `community_object` is validated (its `abstracts` community must be
   declared), but nothing reads either at runtime or in the verifier.
-  `member: C fills R` and `represented_by` have no effect. A federation
-  `role` with `X fills R` does take effect
+  `member: C fills R` and `represented_by` have no effect at run time or
+  in the verifier; the validator counts them against the role's
+  `instances:` bounds. A federation `role` with `X fills R` does take
+  effect
 - Role filled by an action (2.4.0): a role filled by `effect fill` is not
   left or refilled, and the verifier does not model the fill (row R27 of
   [ENGINE_VERIFIER_PARITY.md](ENGINE_VERIFIER_PARITY.md)); see "Filling a

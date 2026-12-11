@@ -13436,3 +13436,72 @@ so their results are unchanged and `tests/published_specs_golden.json` is unchan
 
 **Verification:** 9 new test cases in `tests/test_embargo_deadline_warning.py`. Full suite,
 run by the author: 2387 passed, 2 skipped, 1 deselected, 1 xfailed.
+
+## 2.5.2-2 (role instances: static checks)
+
+**Status:** IMPLEMENTED. Type: grammar change, new; six validator errors and two validator
+warnings, new. No engine, runtime, API or verifier change.
+
+**Before.** A role body could not say how many occurrences of the role a community may
+have. Several `fills` statements could name one role, or one statement could be written
+twice, and the validator said nothing. A federation's `member: C fills R` was read by
+nothing. Two roles with one name in one community were accepted where nothing referred to
+the name. `isa` on a role or a community was resolved and then read by nothing.
+
+**Now.** A role is a role type, and a line anywhere in its body gives its bounds:
+`instances: 3`, `1..10`, `0..1` or `0..*`. With no line a role has minimum 1 and maximum 1;
+a domain's `controlled_role` has minimum 0 and no maximum. A written line wins.
+`instances` is not a reserved word. `Role` holds `instance_decls`, `min_instances` and
+`max_instances` (`None`: no maximum).
+
+Fillers are counted per role declaration, distinct by name, from `fills` statements of a
+community, federation or domain and from `member: C ... fills R` (the filler is the
+`represented_by` community object if there is one, else `C`). A community or federation
+`fills` statement naming a role not declared there is already reported as such and is not
+counted, so one mistake gives one message.
+
+| Tag | When |
+|-----|------|
+| `[instances-repeated-line]` | two `instances:` lines in one role |
+| `[instances-min-above-max]` | minimum above maximum |
+| `[instances-zero-maximum]` | `0` or `0..0` |
+| `[instances-too-many-fillers]` | more distinct fillers than the maximum |
+| `[instances-duplicate-filler]` | one filler named twice for one role (also two `via` lines for one domain role); it counts once |
+| `[role-name-duplicate]` | two roles with one name in one community, federation or domain |
+| `[W-isa-not-read]` | `isa` on a role or a community |
+| `[W-instances-not-modelled]` | a community or federation role whose maximum is above 1 |
+
+Each message ends "(clause to be confirmed)". Where a role's own line is faulty (repeated,
+minimum above maximum, or maximum 0), the count of its fillers and
+`[W-instances-not-modelled]` are not reported for it. The validator has 91 rules: 53 errors
+and 38 warnings.
+
+**Changed for existing specifications.** A specification that gives one role several
+fillers with no line allowing them, or names one filler twice, is now invalid. In the
+tests, `role user` in `tests/test_violation_records.py` and `doerRole` in
+`tests/test_am114_role_performer_warnings.py` gain `instances: 2`; each then gets
+`[W-instances-not-modelled]`, and no test result changes.
+
+**Limit.**
+- The run time and verifier do not read `instances:`; the run time keeps its one-filler
+  behaviour for `effect fill`, and the messages of the fill checks are unchanged. See the
+  open finding "The run time and verifier do not read `instances:`" in
+  `docs/CONCEPTS_INDEX.md`.
+- A role with fewer fillers than its minimum is not reported, and a role filled by
+  `effect fill` is not counted.
+- How role names are looked up is unchanged, so a reference to a name declared twice still
+  fails at parse time.
+- Found while checking, not fixed: the fill checks and `[W-embargo-deadline]` report
+  nothing for a role declared in a domain (open finding in `docs/CONCEPTS_INDEX.md`).
+
+**Published specifications.** The validator's messages for all 30 tracked `.el` files are
+the same before and after, and `tests/published_specs_golden.json` is unchanged.
+
+**Files changed:** `grammar/v2/el_grammar.tx`, `toolchain/el_domain.py`,
+`toolchain/el_parser.py`, `toolchain/el_validator.py`, `tests/test_role_instances.py`
+(new), `tests/test_violation_records.py`, `tests/test_am114_role_performer_warnings.py`,
+`grammar/v2/README.md`, `CHANGELOG.md`, `docs/DSL_TOOLCHAIN_REFERENCE.md`,
+`docs/CONCEPTS_INDEX.md`, `docs/el_grammar_amendments.md`, and the repository context file.
+
+**Verification:** 50 new test cases in `tests/test_role_instances.py`. Full suite, run by
+the author: 2437 passed, 2 skipped, 1 deselected, 1 xfailed.

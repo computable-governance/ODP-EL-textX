@@ -118,7 +118,8 @@ def process_enterprise_object(obj):
 
 
 def process_role(role):
-    """P3: split role.items into typed sublists."""
+    """P3: split role.items into typed sublists, and set the role's
+    occurrence bounds from its first `instances:` line, if it has one."""
     for item in role.items:
         cls = type(item).__name__
         if cls == 'HoldsToken':
@@ -134,7 +135,18 @@ def process_role(role):
             role.actions.append(item)
         elif cls == 'ConditionalAction':
             role.conditional_actions.append(item)
+        elif cls == 'InstancesDecl':
+            role.instance_decls.append(item)
     role.items = []
+    if role.instance_decls:
+        decl = role.instance_decls[0]
+        role.min_instances = decl.minimum
+        if decl.upper is None:
+            role.max_instances = decl.minimum
+        elif decl.upper.unbounded:
+            role.max_instances = None
+        else:
+            role.max_instances = decl.upper.maximum
 
 
 def process_action(action):
@@ -245,6 +257,9 @@ def process_domain(domain):
     AM-40 (proposed): role-based controlling_role/controlled_role/fills
     syntax populated alongside the existing object-reference syntax.
     Both may be used; neither is required by this processor.
+    A controlled role with no `instances:` line takes any number of
+    fillers (minimum 0, no maximum); P3 has already run on each role, so
+    a written line is kept.
     """
     for item in domain.body_items:
         cls = type(item).__name__
@@ -255,6 +270,9 @@ def process_domain(domain):
         elif cls == 'DomainControllingRole':
             domain.controlling_roles.append(item.role)
         elif cls == 'DomainControlledRole':
+            if not item.role.instance_decls:
+                item.role.min_instances = 0
+                item.role.max_instances = None
             domain.controlled_roles.append(item.role)
         elif cls == 'DomainRoleFiller':
             domain.role_fillers.append(RoleFillerRef(
@@ -383,6 +401,7 @@ def _build_metamodel():
         'DecimalNumber':      Decimal,
         'IntegerNumber':      int,
         'DurationCount':      int,   # 2.2.0-4: a comparison's duration count
+        'InstanceCount':      int,   # a role's `instances:` bound
     })
     return mm
 

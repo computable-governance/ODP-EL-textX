@@ -178,6 +178,13 @@ case is resolved via two overlapping single-controller domains rather than
 by one domain needing multiple controlling fillers. Logged as still open
 for any future case that might need it.
 
+**OPEN FINDING, RESOLVED 2026-12-11 by 2.5.2-2.** Answered for this
+toolchain: a controlling role takes exactly one filler by default, and a
+specification may raise that with the role's `instances:` line. A
+controlled role with no line takes any number. The validator checks the
+count; the run time does not read the line (see "The run time and verifier
+do not read `instances:`").
+
 **Landed (2026-07-22) — migration carried out.** The split described
 above is implemented in `referral_scenario.el`: `PatientDataDomain` is
 replaced by `PatientDataAuthorshipDomain` (controlling objects
@@ -533,6 +540,10 @@ be asserting a role-filling with no object capable of performing it. This
 needs a careful check against the actual grammar file (done — quoted above)
 and against whatever existing tests/scenarios use `MemberRef` before any
 change is proposed. Recording the question here, not proposing a fix.
+
+**Update (2.5.2-2).** Answered for counting only: for a role's
+`instances:` bounds, a `member` line with `fills` and no `represented_by`
+counts the community as the filler. The grammar question stays open.
 
 **OPEN FINDING** — **Finding 1 (2026-07-28) — DelegatedFrom.delegator
 may need to be typed `[Party]`, not `[EnterpriseObject]`; requires
@@ -7284,6 +7295,14 @@ terms-of-engagement scenarios). No change now.
 `effect fill R with X` is refused when R already has a filler); spec
 `fills` still unchecked. Still OPEN.
 
+**Update (2.5.2-2).** The validator half is closed: the distinct fillers
+that `fills` and `member ... fills` lines give a role are checked against
+its `instances:` bounds (exactly one with no line; any number for a
+domain's controlled role), and one filler named twice is an error. The run
+time half is still open: it does not read the bounds and enrols the plain
+`fills` lines it reads, whether or not the specification is valid. Still
+OPEN.
+
 ## Duplicate action names across roles — OPEN FINDING (2026-09-27)
 
 **OPEN FINDING** — idea recorded in AM-114. Two roles (in one community
@@ -7429,6 +7448,11 @@ responses. Each role has one filler today.
 `suspends:` and `expires:` act on every filler's instance, as
 `creates_burden_for_role` grants to every filler. The verifier reads
 neither clause.
+
+**Update (2.5.2-2).** Still open, and now reachable on purpose: a role
+with several fillers is an error unless its `instances:` line allows them,
+and a specification that writes such a maximum is valid, with the warning
+`[W-instances-not-modelled]`.
 
 ## `effect activate` revives a closed burden — OPEN FINDING (2026-11-04), RESOLVED 2026-11-05
 
@@ -7856,3 +7880,29 @@ so no sweep reaches an embargo. In the verifier (`toolchain/el_kripke.py`) no ru
 ends or lifts an embargo because of a deadline. Enforcing the deadline would change
 which acts are refused, and needs matching verifier work. The validator warns
 (`[W-embargo-deadline]`).
+
+---
+
+## The run time and verifier do not read `instances:` — OPEN FINDING (2026-12-11)
+
+**OPEN FINDING** — A role's `instances:` line (2.5.2-2) is read by the
+validator only. The engine, runtime, API and verifier treat the role as one
+role whatever it says: `effect fill R with X` is still refused when R
+already has a filler, even where R allows several; the fill warnings still
+say "one object fills a role at a time"; and a response to a role with
+several fillers still has one holder in the model (see the finding on that
+above). The warning `[W-instances-not-modelled]` tells authors, for a
+community or federation role whose maximum is above 1.
+
+---
+
+## The fill checks and the embargo-deadline warning do not see domain roles — OPEN FINDING (2026-12-11)
+
+**OPEN FINDING** — The validator's `fill-one-filler`, `[W-fill-role-filled]`,
+`[W-fill-excluded-role]`, `[W-fill-not-modelled]` and `[W-embargo-deadline]`
+checks report nothing for a role declared in a domain. Found by running one
+role body twice: in a community all five fire; in a domain's controlling
+role none does. These checks look for roles in an element's `roles`, which
+is empty for a domain: a domain keeps its roles in `controlling_roles` and
+`controlled_roles`. A top-level embargo is not affected. What the engine
+and verifier do with an action in a domain role was not checked. Not fixed.

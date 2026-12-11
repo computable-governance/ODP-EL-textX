@@ -132,6 +132,19 @@ or expire a permit (2.5.0)" in `docs/DSL_TOOLCHAIN_REFERENCE.md`.
   `docs/ENGINE_VERIFIER_PARITY.md`). For a strict burden that needs such a
   permit, `GET /obligations/{token_name}/status` answers `compelled: null`.
 
+## Role instances (since 2.5.1)
+
+Logged as 2.5.2-2 in `docs/el_grammar_amendments.md`; full text in "Role
+types and `instances:`" in `docs/DSL_TOOLCHAIN_REFERENCE.md`.
+
+- **`instances:`**, an optional line anywhere in a role body: `instances:
+  3`, `1..10`, `0..1` or `0..*`. It says how many occurrences of the role
+  the community may have. `instances` is not a reserved word.
+- **Default** with no line: exactly one. A domain's `controlled_role` with
+  no line takes any number.
+- **Read only by the validator for now.** The engine, runtime and verifier
+  do not read it.
+
 ## Known Gaps
 
 The remaining gaps are semantic precision items rather than missing

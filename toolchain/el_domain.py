@@ -43,8 +43,9 @@ Class inventory (mirrors STEP1_grammar_audit.md):
                DeonticEffect, RoleFillEffect (2.4.0-2), ConditionalAction,
                Process, Step, ActorRef, ArtefactRef, ResourceRef, DescriptionAttr,
                SubObjectiveRef, SatisfiesObjective,
-               RequiresPermitItem, InhibitedByItem, FavouredByItem
-    Group G  — Lifecycle, Establishing, EmbeddedCommitment, Changes,
+               RequiresPermitItem, InhibitedByItem, FavouredByItem,
+               InstancesDecl, InstanceUpper
+    Group G— Lifecycle, Establishing, EmbeddedCommitment, Changes,
                Terminating
     Group H  — CommunityObject, Domain, DomainControllingObj, DomainControlledObj,
                DomainControllingRole, DomainControlledRole, DomainRoleFiller,
@@ -1020,6 +1021,27 @@ class Role(_ELParentable):
     actions:             List = field(default_factory=list)  # List[Action]
     conditional_actions: List = field(default_factory=list)  # List[ConditionalAction]
 
+    # `instances:` lines, all kept so the validator sees a repeated one.
+    # The bounds are the first line's; with no line, exactly one (P8 sets
+    # 0 and no maximum on a domain's controlled role). Read only by the
+    # validator for now.
+    instance_decls: List          = field(default_factory=list)  # List[InstancesDecl]
+    min_instances:  int           = 1
+    max_instances:  Optional[int] = 1     # None: no maximum
+
+
+@dataclass
+class InstancesDecl(_ELParentable):
+    """Grammar rule: InstancesDecl — `instances:` line of a role body."""
+    minimum: int              = 0
+    upper:   Optional[object] = None   # → InstanceUpper; None: maximum = minimum
+
+@dataclass
+class InstanceUpper(_ELParentable):
+    """Grammar rule: InstanceUpper — the `..` part of an `instances:` line."""
+    unbounded: str              = ""     # '*' when there is no maximum
+    maximum:   Optional[object] = None   # int, when a number is written
+
 
 # ---------------------------------------------------------------------------
 # Group G — Community lifecycle
@@ -1463,6 +1485,7 @@ DOMAIN_CLASSES = [
     JoinLeaveEffect, CommunityInteraction,
     # F
     Role, InlineToken, Action, EmitsDecl, DeclaresViolationItem, ConditionalAction, Process, Step,
+    InstancesDecl, InstanceUpper,
     DeonticRequirement, DeonticEffect, RoleFillEffect, PreconditionDecl,
     DescriptionAttr, ActorRef, ArtefactRef, ResourceRef,
     RequiresPermitItem, InhibitedByItem, FavouredByItem,

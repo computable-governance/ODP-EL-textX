@@ -244,6 +244,28 @@ Rules implemented
   W-embargo-deadline  An Embargo with a deadline (top-level or role-scoped,
         a string or a Policy's name): the deadline is recorded and not
         enforced. Advisory.                          clause to be confirmed
+  instances-repeated-line  A role has more than one `instances:` line.
+                                                     clause to be confirmed
+  instances-min-above-max  A role's `instances:` minimum is above its
+        maximum.                                     clause to be confirmed
+  instances-zero-maximum  `instances: 0` or `0..0`: the role allows no
+        occurrences.                                 clause to be confirmed
+  instances-too-many-fillers  A role has more distinct fillers than its
+        maximum (1 with no `instances:` line; none for a domain's
+        controlled role). Fills are `fills` statements and a federation's
+        `member: C fills R` (the filler is the represented_by object,
+        else C). A Community or Federation fill that names a role not
+        declared there is reported as such and not counted.
+                                                     clause to be confirmed
+  instances-duplicate-filler  One filler named more than once for one
+        role; it counts once towards the maximum.    clause to be confirmed
+  role-name-duplicate  Two roles with one name in one Community, Federation
+        or Domain.                                   clause to be confirmed
+  W-isa-not-read  `isa` on a community or a role: nothing is inherited or
+        checked. Advisory.                           clause to be confirmed
+  W-instances-not-modelled  A Community or Federation role whose maximum is
+        above 1: the run time and verifier treat it as one role. Advisory.
+                                                     clause to be confirmed
   AM-31-V1  Authorization authority must be a party.               §6.6.4
   AM-31-V2  Revocable authorization must name an on_revocation
         embargo.                                                   AM-31
@@ -413,6 +435,16 @@ def validate_spec(model) -> List[str]:
 
     # V-NEW-22 — 'fills' names a role of the same element (AM-114, §7.8.2)
     errors.extend(_validate_role_fillers(model))
+
+    # Role types: `instances:` bounds, fill counts, role names and isa.
+    errors.extend(_validate_instances_repeated_line(model))
+    errors.extend(_validate_instances_min_above_max(model))
+    errors.extend(_validate_instances_zero_maximum(model))
+    errors.extend(_validate_instances_too_many_fillers(model))
+    errors.extend(_validate_instances_duplicate_filler(model))
+    errors.extend(_validate_role_name_duplicate(model))
+    errors.extend(_validate_isa_not_read(model))
+    errors.extend(_validate_instances_not_modelled(model))
 
     # V-16a — TokenGroup member provenance check (§6.4.2)
     errors.extend(_validate_token_group_provenance(model))
@@ -2266,9 +2298,8 @@ def _validate_domain_controlling_controlled(model) -> List[str]:
     controlling_roles/controlled_roles is the only check that actually
     confirms the filler resolved to *this* domain's role.
 
-    No cardinality constraint beyond "at least one" on either side —
-    controlling-role filler cardinality is deliberately left open (see
-    docs/CONCEPTS_INDEX.md and docs/el_grammar_amendments.md, AM-40).
+    This rule checks only "at least one" on either side. How many may fill
+    a role is the role's `instances:` bounds (see the role-type rules).
     """
     errors: List[str] = []
     for d in _collect(model, "Domain"):
@@ -2310,6 +2341,196 @@ def _validate_role_fillers(model) -> List[str]:
                         f"'{el.name}'. (§7.8.2)"
                     )
     return errors
+
+
+# ── Role types: how many occurrences of a role, and who fills them ───────────
+
+def _declared_roles(element) -> List[Any]:
+    """The roles a Community, Federation or Domain declares. A Domain keeps
+    its own in controlling_roles and controlled_roles, not in roles."""
+    if _cls(element) == "Domain":
+        return list(element.controlling_roles) + list(element.controlled_roles)
+    return list(getattr(element, "roles", []) or [])
+
+
+def _role_holding_elements(model) -> List[Any]:
+    return [e for e in model.elements
+            if _cls(e) in ("Community", "Federation", "Domain")]
+
+
+def _counted_roles(model) -> List[Tuple[Any, Any, Dict[str, List[Tuple[str, str]]]]]:
+    """(element, role, fills) for every declared role. fills maps each
+    distinct filler's name to where it was named: one (source, via) pair
+    per statement, in order. The sources are a `fills` statement of a
+    Community, Federation or Domain, and a federation's `member: C fills R`,
+    whose filler is the represented_by community object, else C. via is a
+    domain fill's federation name, for messages only. Counting is per role
+    declaration (the object a statement resolved to), not per label. A
+    Community or Federation `fills` naming a role not declared there is not
+    counted: the check for a fill that names a role not declared in its body
+    already reports it."""
+    counted = [(el, role, {}) for el in _role_holding_elements(model)
+               for role in _declared_roles(el)]
+    by_role = {id(role): fills for _, role, fills in counted}
+
+    def _add(role, filler: str, source: str, via: str = "") -> None:
+        fills = by_role.get(id(role))
+        if fills is not None:
+            fills.setdefault(filler, []).append((source, via))
+
+    for el in _role_holding_elements(model):
+        for rf in getattr(el, "role_fillers", []) or []:
+            if _cls(el) != "Domain" and not any(rf.role is r for r in _declared_roles(el)):
+                continue   # reported as naming a role not declared here
+            _add(rf.role, _obj_name(rf.obj), "fills", _obj_name(getattr(rf, "via", None)))
+        if _cls(el) == "Federation":
+            for member in el.members:
+                if member.fills is None:
+                    continue
+                community = _obj_name(member.community)
+                _add(member.fills, _obj_name(member.represented_by) or community,
+                     f"member {community}")
+    return counted
+
+
+def _role_label(element, role) -> str:
+    return f"{_cls(element)} '{element.name}': role '{role.name}'"
+
+
+def _instances_usable(role) -> bool:
+    """False where the role's own bounds are faulty (two lines, minimum
+    above maximum, or maximum 0): that fault is reported, and no count is
+    measured against them."""
+    if len(role.instance_decls) > 1:
+        return False
+    return role.max_instances is None or (
+        role.max_instances > 0 and role.min_instances <= role.max_instances)
+
+
+def _validate_instances_repeated_line(model) -> List[str]:
+    """[instances-repeated-line]: a role has more than one `instances:` line."""
+    return [
+        f"[instances-repeated-line] {_role_label(el, role)} has more than one "
+        f"instances line; keep one. {_TYPED_CITATION}"
+        for el, role, _ in _counted_roles(model) if len(role.instance_decls) > 1
+    ]
+
+
+def _validate_instances_min_above_max(model) -> List[str]:
+    """[instances-min-above-max]: a role's minimum is above its maximum."""
+    return [
+        f"[instances-min-above-max] {_role_label(el, role)} has instances "
+        f"{role.min_instances}..{role.max_instances}, with its minimum above its "
+        f"maximum. {_TYPED_CITATION}"
+        for el, role, _ in _counted_roles(model)
+        if len(role.instance_decls) == 1 and role.max_instances is not None
+        and role.min_instances > role.max_instances
+    ]
+
+
+def _validate_instances_zero_maximum(model) -> List[str]:
+    """[instances-zero-maximum]: `instances: 0` or `0..0`."""
+    errors: List[str] = []
+    for el, role, _ in _counted_roles(model):
+        if (len(role.instance_decls) == 1 and role.max_instances == 0
+                and role.min_instances == 0):
+            written = "0" if role.instance_decls[0].upper is None else "0..0"
+            errors.append(
+                f"[instances-zero-maximum] {_role_label(el, role)} has instances "
+                f"{written}, which allows no occurrences; remove the role, or give "
+                f"a maximum above 0. {_TYPED_CITATION}")
+    return errors
+
+
+def _validate_instances_too_many_fillers(model) -> List[str]:
+    """[instances-too-many-fillers]: more distinct fillers than the maximum.
+    A filler named more than once counts once."""
+    errors: List[str] = []
+    for el, role, fills in _counted_roles(model):
+        if (not _instances_usable(role) or role.max_instances is None
+                or len(fills) <= role.max_instances):
+            continue
+        names = ", ".join(
+            filler + "".join(f" via {via}" for via in dict.fromkeys(v for _, v in where) if via)
+            for filler, where in fills.items())
+        limit = (f"its instances allow at most {role.max_instances}"
+                 if role.instance_decls else
+                 "with no instances line it allows at most 1")
+        errors.append(
+            f"[instances-too-many-fillers] {_role_label(el, role)} is filled by "
+            f"{len(fills)} objects ({names}); {limit}. {_TYPED_CITATION}")
+    return errors
+
+
+def _validate_instances_duplicate_filler(model) -> List[str]:
+    """[instances-duplicate-filler]: one filler named more than once for one
+    role: the same `fills` or `member` line twice, or one object filling a
+    domain role through two `via` lines."""
+    errors: List[str] = []
+    for el, role, fills in _counted_roles(model):
+        for filler, where in fills.items():
+            if len(where) < 2:
+                continue
+            shown = ""
+            if any(source != "fills" or via for source, via in where):
+                shown = " (" + ", ".join(
+                    f"{source} via {via}" if via else source for source, via in where) + ")"
+            errors.append(
+                f"[instances-duplicate-filler] {_cls(el)} '{el.name}': '{filler}' fills "
+                f"role '{role.name}' more than once{shown}; one object fills at most "
+                f"one occurrence of a role. {_TYPED_CITATION}")
+    return errors
+
+
+def _validate_role_name_duplicate(model) -> List[str]:
+    """[role-name-duplicate]: two roles with one name in one Community,
+    Federation or Domain (a domain's controlling and controlled roles
+    together). A name that a statement refers to is rejected earlier, at
+    parse time."""
+    errors: List[str] = []
+    for el in _role_holding_elements(model):
+        names = [role.name for role in _declared_roles(el)]
+        for name in dict.fromkeys(names):
+            if names.count(name) > 1:
+                errors.append(
+                    f"[role-name-duplicate] {_cls(el)} '{el.name}' declares more than one "
+                    f"role named '{name}'; role names must be unique within a "
+                    f"{_cls(el).lower()}. {_TYPED_CITATION}")
+    return errors
+
+
+def _validate_isa_not_read(model) -> List[str]:
+    """[W-isa-not-read]: `isa` on a community or a role. It is parsed and
+    resolved, and nothing reads it. Advisory."""
+    found: List[str] = []
+    for el in _role_holding_elements(model):
+        if getattr(el, "type_ref", None) is not None:
+            found.append(f"{_cls(el)} '{el.name}' isa '{el.type_ref.name}'")
+        for role in _declared_roles(el):
+            if role.type_ref is not None:
+                found.append(f"{_role_label(el, role)} isa '{role.type_ref.name}'")
+    return [
+        f"[W-isa-not-read] {what}: isa carries nothing yet; nothing is inherited or "
+        f"checked. {_TYPED_CITATION}"
+        for what in found
+    ]
+
+
+def _validate_instances_not_modelled(model) -> List[str]:
+    """[W-instances-not-modelled]: a Community or Federation role whose
+    maximum is above 1. Domain roles are left out. Advisory."""
+    warnings: List[str] = []
+    for el, role, _ in _counted_roles(model):
+        if (_cls(el) == "Domain" or not _instances_usable(role)
+                or role.max_instances == 1):
+            continue
+        allowed = ("any number of" if role.max_instances is None
+                   else f"up to {role.max_instances}")
+        warnings.append(
+            f"[W-instances-not-modelled] {_role_label(el, role)} allows {allowed} "
+            f"occurrences; the run time and verifier treat it as one role until "
+            f"occurrences are supported. {_TYPED_CITATION}")
+    return warnings
 
 
 def _validate_obligation_chain(

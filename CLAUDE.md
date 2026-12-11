@@ -565,12 +565,15 @@ intended change):
 - 2.4.0 (2.4.0-2 to 2.4.0-6): an action fills a role (`effect fill
   <Role> with <Object>`, section 5.7); the validator error
   `fill-one-filler` and the warnings `W-fill-role-filled`,
-  `W-fill-excluded-role` and `W-fill-not-modelled`. The validator has 83
-  rules: 47 errors and 36 warnings. The two added in 2.5.0-1 are
+  `W-fill-excluded-role` and `W-fill-not-modelled`. The validator has 91
+  rules: 53 errors and 38 warnings. The two added in 2.5.0-1 are
   `[W-authorization-duration]` and `[W-strict-timed-permit]`; 2.5.0-2
-  adds the error `[response-permit-authority]`. The newest warning,
-  `[W-embargo-deadline]`, says that an embargo's deadline is recorded and
-  not enforced.
+  adds the error `[response-permit-authority]`. The warning
+  `[W-embargo-deadline]` says that an embargo's deadline is recorded and
+  not enforced. The newest rules are the role-type ones (2.5.2-2): a
+  role's `instances:` line and six errors and two warnings on role counts,
+  names and `isa`, read by the validator only (see "Role types and
+  `instances:`" in `docs/DSL_TOOLCHAIN_REFERENCE.md`).
 
 Partly implemented: Federation (specifications parse and validate; the
 loader covers Domain members only, see section 7.3 item 3).

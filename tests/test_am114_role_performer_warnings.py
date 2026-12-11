@@ -47,6 +47,7 @@ community C {
     event acked
     FILLS
     role doerRole {
+        instances: 2
         action doIt { actor: doerRole }
         action useIt { actor: doerRole requires_permit usePermit }
         action notify { actor: doerRole }
