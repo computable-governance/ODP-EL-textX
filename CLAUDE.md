@@ -284,7 +284,15 @@ status route withholds `compelled` for a strict burden gated on a timed
 permit; two new validator warnings. Then 2.5.0-2 (three entries): a
 violation response can suspend or expire the permit an Authorization grants
 (`suspends:`, `expires:`); the validator error `[response-permit-authority]`;
-the status route withholds `compelled` for such a permit.
+the status route withholds `compelled` for such a permit. Then 2.5.1-1 and
+2.5.1-2: validator message text for responses that suspend or expire a
+permit, and `[W-21]` skips a terminate response with `suspends:` or
+`expires:`; no grammar, engine, verifier or API change. Then 2.5.2-1: the
+validator warning `[W-embargo-deadline]`. Then 2.5.2-2: a role's
+`instances:` line, six validator errors and two warnings on role counts,
+names and `isa`, read by the validator only. Then 2.5.2-3: role references
+looked up per community, `Community.role`, `each` / `one` before an effect's
+role, four validator errors and one warning, static only.
 
 ### 5.7 Role fulfilment (AM-114)
 `obj fills role` in a Community or Federation body (§7.8.2; the AM-40
@@ -565,12 +573,11 @@ intended change):
 - 2.4.0 (2.4.0-2 to 2.4.0-6): an action fills a role (`effect fill
   <Role> with <Object>`, section 5.7); the validator error
   `fill-one-filler` and the warnings `W-fill-role-filled`,
-  `W-fill-excluded-role` and `W-fill-not-modelled`. The validator has 96
-  rules: 57 errors and 39 warnings. The two added in 2.5.0-1 are
-  `[W-authorization-duration]` and `[W-strict-timed-permit]`; 2.5.0-2
-  adds the error `[response-permit-authority]`. The warning
-  `[W-embargo-deadline]` says that an embargo's deadline is recorded and
-  not enforced. The role-type rules (2.5.2-2): a
+  `W-fill-excluded-role` and `W-fill-not-modelled`. The two added in
+  2.5.0-1 are `[W-authorization-duration]` and `[W-strict-timed-permit]`;
+  2.5.0-2 adds the error `[response-permit-authority]`. The warning
+  `[W-embargo-deadline]` (2.5.2-1) says that an embargo's deadline is
+  recorded and not enforced. The role-type rules (2.5.2-2): a
   role's `instances:` line and six errors and two warnings on role counts,
   names and `isa`, read by the validator only (see "Role types and
   `instances:`" in `docs/DSL_TOOLCHAIN_REFERENCE.md`). The newest are the
@@ -581,7 +588,8 @@ intended change):
   declare (an error when anything names it, since the run time compares
   labels only), a bad qualifier and a bare `to` / `from` on a role with
   several occurrences (see "Role labels and `Community.role`" in
-  `docs/DSL_TOOLCHAIN_REFERENCE.md`).
+  `docs/DSL_TOOLCHAIN_REFERENCE.md`). With these the validator has 96
+  rules: 57 errors and 39 warnings.
 
 Partly implemented: Federation (specifications parse and validate; the
 loader covers Domain members only, see section 7.3 item 3).

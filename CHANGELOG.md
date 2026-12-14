@@ -5,7 +5,10 @@ All _notable_ changes to this project will be documented in this file.
 The format is based on _[Keep a Changelog][keepachangelog]_, and this project
 adheres to _[Semantic Versioning][semver]_.
 
-## [Unreleased]
+## [2.6.0] - 2026-12-14
+
+This release includes the amendment entries numbered 2.5.2-N in
+[docs/el_grammar_amendments.md](docs/el_grammar_amendments.md).
 
 ### Added
 
@@ -14,7 +17,7 @@ adheres to _[Semantic Versioning][semver]_.
   because the deadline is recorded and not enforced, so the prohibition is not
   lifted when that time is up. Advisory. No engine, verifier or grammar change.
   None of the published specifications has an embargo with a deadline, so their
-  results are unchanged. The validator has 83 rules: 47 errors and 36 warnings.
+  results are unchanged.
 - A role's `instances:` line (`3`, `1..10`, `0..1`, `0..*`): how many
   occurrences of the role the community may have. With no line a role has
   exactly one; a domain's `controlled_role` takes any number. Only the
@@ -22,9 +25,8 @@ adheres to _[Semantic Versioning][semver]_.
 - The validator errors `instances-repeated-line`, `instances-min-above-max`,
   `instances-zero-maximum`, `instances-too-many-fillers`,
   `instances-duplicate-filler` and `role-name-duplicate`, and the warnings
-  `[W-isa-not-read]` and `[W-instances-not-modelled]`. The validator has 91
-  rules: 53 errors and 38 warnings. None of the published specifications
-  gets any of these messages, so their results are unchanged.
+  `[W-isa-not-read]` and `[W-instances-not-modelled]`. None of the published
+  specifications gets any of these messages, so their results are unchanged.
 - Role labels are looked up per community. A role reference (`X fills R`, a
   federation `member` line's `fills`, `effect fill`, a violation response's
   `creates_burden_for_role`, `isa`) takes the enclosing community's own role,
@@ -52,7 +54,6 @@ adheres to _[Semantic Versioning][semver]_.
   label that nothing names gets a warning. Of the published specifications,
   `scenarios/referral/referral_scenario.el` gains one warning
   (`[W-role-label-shared]`, `patientRole`); the other 29 are unchanged.
-
 - A specification that gives one role several fillers (`fills` or `member
   ... fills`) with no `instances:` line allowing them, or that names one
   filler twice for a role, is now invalid. Add `instances:` to the role, or
@@ -697,6 +698,7 @@ notes) is [docs/el_grammar_amendments.md](docs/el_grammar_amendments.md).
   scope, and the `domain_scope` field on an Authorization is not checked.
 
 
+[2.6.0]: https://github.com/computable-governance/ODP-EL-textX/releases/tag/v2.6.0
 [2.5.1]: https://github.com/computable-governance/ODP-EL-textX/releases/tag/v2.5.1
 [2.5.0]: https://github.com/computable-governance/ODP-EL-textX/releases/tag/v2.5.0
 [2.4.1]: https://github.com/computable-governance/ODP-EL-textX/releases/tag/v2.4.1

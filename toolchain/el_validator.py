@@ -261,8 +261,8 @@ Rules implemented
         role; it counts once towards the maximum.    clause to be confirmed
   role-name-duplicate  Two roles with one name in one Community, Federation
         or Domain.                                   clause to be confirmed
-  W-isa-not-read  `isa` on a community or a role: nothing is inherited or
-        checked. Advisory.                           clause to be confirmed
+  W-isa-not-read  `isa` on a community or a role: nothing is inherited.
+        Advisory.                                    clause to be confirmed
   W-instances-not-modelled  A Community or Federation role whose maximum is
         above 1: the run time and verifier treat it as one role. Advisory.
                                                      clause to be confirmed
@@ -2540,8 +2540,8 @@ def _validate_isa_not_read(model) -> List[str]:
             if role.type_ref is not None:
                 found.append(f"{_role_label(el, role)} isa '{role.type_ref.name}'")
     return [
-        f"[W-isa-not-read] {what}: isa carries nothing yet; nothing is inherited or "
-        f"checked. {_TYPED_CITATION}"
+        f"[W-isa-not-read] {what}: isa carries nothing yet; nothing is inherited. "
+        f"{_TYPED_CITATION}"
         for what in found
     ]
 
@@ -2823,8 +2823,9 @@ def _validate_effect_role_each_one(model) -> List[str]:
                         f"[effect-role-needs-each-one] {_cls(el)} '{el.name}': effect "
                         f"{eff.operation} {_obj_name(eff.token)} {side} {written}: '{label}' "
                         f"allows {allowed} occurrences; write '{side} each {written}' "
-                        f"(every occurrence {every}) or '{side} one {written}' "
-                        f"(one, {single}). {_TYPED_CITATION}")
+                        f"or '{side} one {written}'. The run time does not yet read "
+                        f"either word; each means every occurrence {every}, and one "
+                        f"means one of them, {single}. {_TYPED_CITATION}")
     return errors
 
 

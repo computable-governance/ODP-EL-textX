@@ -132,7 +132,7 @@ or expire a permit (2.5.0)" in `docs/DSL_TOOLCHAIN_REFERENCE.md`.
   `docs/ENGINE_VERIFIER_PARITY.md`). For a strict burden that needs such a
   permit, `GET /obligations/{token_name}/status` answers `compelled: null`.
 
-## Role instances (since 2.5.1)
+## Role instances (2.6.0)
 
 Logged as 2.5.2-2 in `docs/el_grammar_amendments.md`; full text in "Role
 types and `instances:`" in `docs/DSL_TOOLCHAIN_REFERENCE.md`.

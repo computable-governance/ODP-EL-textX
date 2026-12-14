@@ -101,7 +101,7 @@ Added in 2.5.0 (3):
 - Warnings: `[W-authorization-duration]`, `[W-strict-timed-permit]` (see
   "Permit time limits (2.5.0)").
 
-Added since 2.5.1 (9):
+Added in 2.6.0 (9):
 - Errors: `instances-repeated-line`, `instances-min-above-max`,
   `instances-zero-maximum`, `instances-too-many-fillers`,
   `instances-duplicate-filler`, `role-name-duplicate` (see "Role types
@@ -1478,6 +1478,7 @@ effect create reviewDuty to one developer
 effect transfer reviewDuty from one developer to each tester
 ```
 
+The run time does not yet read either word. They state what is meant:
 `each` means every occurrence of the role gets one; `one` means one of
 them, to be claimed.
 
@@ -1487,7 +1488,7 @@ a bare `to R` on `create` or `transfer`, or a bare `from R` on `transfer`,
 is the error `effect-role-needs-each-one`:
 
 ```
-effect create reviewDuty to developer: 'developer' allows up to 10 occurrences; write 'to each developer' (every occurrence gets one) or 'to one developer' (one, to be claimed). (clause to be confirmed)
+effect create reviewDuty to developer: 'developer' allows up to 10 occurrences; write 'to each developer' or 'to one developer'. The run time does not yet read either word; each means every occurrence gets one, and one means one of them, to be claimed. (clause to be confirmed)
 ```
 
 - The role is looked up as a reference is: `Community.role`, else the

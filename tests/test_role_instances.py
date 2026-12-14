@@ -347,9 +347,9 @@ def test_isa_on_a_role_and_on_a_community():
             'community C isa Base { objective: "o" role r isa s { } }\n')
     assert _messages(body) == [
         "[W-isa-not-read] Community 'C' isa 'Base': isa carries nothing yet; nothing is "
-        "inherited or checked. " + _END,
+        "inherited. " + _END,
         "[W-isa-not-read] Community 'C': role 'r' isa 's': isa carries nothing yet; nothing is "
-        "inherited or checked. " + _END]
+        "inherited. " + _END]
 
 
 def test_isa_on_an_enterprise_object_says_nothing():
@@ -396,3 +396,47 @@ def test_the_tracked_probe_with_a_controlled_role_gives_the_same_messages():
     # today it has none: its controlled role takes any number of fillers
     assert result.errors == []
     assert result.warnings == []
+
+
+# ── The run time does not read the line ──────────────────────────────────────
+
+_FILL_ACT = """
+enterprise specification FillProbe
+permit awardPermit { state: active }
+party Buyer { holds awardPermit }
+party SupplierA
+party SupplierB
+community C {
+    objective: "probe"
+    Buyer fills buyerRole
+    SupplierA fills contractorRole
+    role buyerRole {
+        action award {
+            actor: buyerRole
+            requires_permit awardPermit
+            effect fill contractorRole with SupplierB
+        }
+    }
+    role contractorRole { instances: %s }
+}
+"""
+
+
+@pytest.mark.parametrize("written", ["3", "0..*"])
+def test_effect_fill_is_refused_where_the_line_allows_several_fillers(written):
+    from el_runtime import Runtime
+
+    result = _quiet(parse_string, _FILL_ACT % written, validate=True)
+    assert result.model is not None, result.errors
+    # the specification is valid, and the validator says the line is not modelled
+    assert result.errors == []
+    assert [w for w in result.warnings if w.startswith("[W-instances-not-modelled]")]
+
+    runtime = Runtime.build_from_spec(result.model)
+    before = runtime.current_state()
+    record = runtime.advance("award", "Buyer")
+    assert record.outcome == "blocked"
+    assert "role 'contractorRole' is already filled by 'SupplierA'" in record.reason
+    after = runtime.current_state()
+    assert after.tick == before.tick
+    assert [a.actor_name for a in after.actors if a.role_name == "contractorRole"] == ["SupplierA"]

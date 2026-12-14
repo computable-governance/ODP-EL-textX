@@ -497,8 +497,9 @@ def test_a_bare_role_that_allows_several_occurrences_is_an_error(line, side):
     assert _each_one(line) == [
         f"[effect-role-needs-each-one] Community 'C': {line.replace('effect ', 'effect ', 1)}: "
         f"'many' allows up to 3 occurrences; write '{side} each many' "
-        f"(every occurrence {'gets one' if side == 'to' else 'gives one'}) or '{side} one many' "
-        f"(one, {'to be claimed' if side == 'to' else 'to be chosen'}). {_END}"
+        f"or '{side} one many'. The run time does not yet read either word; each means "
+        f"every occurrence {'gets one' if side == 'to' else 'gives one'}, and one means one "
+        f"of them, {'to be claimed' if side == 'to' else 'to be chosen'}. {_END}"
     ]
 
 
@@ -509,8 +510,9 @@ def test_the_suggested_message():
     (message,) = _of(_messages(body), "[effect-role-needs-each-one]")
     assert message.endswith(
         "effect create reviewDuty to developer: 'developer' allows up to 10 occurrences; "
-        "write 'to each developer' (every occurrence gets one) or 'to one developer' "
-        "(one, to be claimed). " + _END)
+        "write 'to each developer' or 'to one developer'. The run time does not yet read "
+        "either word; each means every occurrence gets one, and one means one of them, "
+        "to be claimed. " + _END)
 
 
 @pytest.mark.parametrize("line", [
@@ -594,8 +596,9 @@ def test_each_one_is_checked_for_an_effect_in_a_domain_roles_action():
             'controlled_role role member { }\nann fills boss\nbo fills member }\n')
     assert _of(_messages(body), "[effect-role-needs-each-one]") == [
         "[effect-role-needs-each-one] Domain 'D': effect create duty to member: 'member' "
-        "allows any number of occurrences; write 'to each member' (every occurrence gets "
-        "one) or 'to one member' (one, to be claimed). " + _END]
+        "allows any number of occurrences; write 'to each member' or 'to one member'. The "
+        "run time does not yet read either word; each means every occurrence gets one, and "
+        "one means one of them, to be claimed. " + _END]
 
 
 # ── Effects outside a role's action ──────────────────────────────────────────
@@ -668,3 +671,58 @@ def test_one_engine_step_gives_the_same_result_for_the_qualified_form():
     assert bare[0] == "ok"
     assert run("B.taker", "B.taker") == bare
     assert ("duty", "bo") in bare[2]
+
+
+# ── 10. The run time still compares labels ───────────────────────────────────
+
+_SHARED_RUN = """
+community A { objective: "o"
+  ann fills dev
+  role dev { }
+}
+community B { objective: "o"
+  bo fills dev
+  role dev { }
+}
+community C { objective: "o"
+  cy fills giver
+  role giver { action give { actor: giver
+    effect create duty to B.dev } }
+}
+"""
+
+
+def test_effect_create_to_a_shared_label_reaches_the_holders_in_both_communities():
+    from el_runtime import Runtime
+
+    result = _result(_SHARED_RUN)
+    # why a used shared label is an error
+    assert _of(_messages(_SHARED_RUN), "[role-label-shared-used]")
+
+    runtime = Runtime.build_from_spec(result.model)
+    record = runtime.advance("give", "cy", {})
+    assert record.outcome == "ok", record.reason
+    holders = sorted(t.holder for t in runtime._state.tokens if t.token_name == "duty")
+    assert holders == ["ann", "bo"]
+
+
+def test_a_shared_label_gives_the_other_communitys_role_actions_and_on_join_tokens():
+    from el_runtime import Runtime
+
+    body = """
+burden joined { state: pending discharge_mode: eventual }
+community A { objective: "o"
+  ann fills dev
+  role dev { }
+}
+community B { objective: "o"
+  on_join dev transfer joined
+  bo fills dev
+  role dev { action only_b { actor: dev } }
+}
+"""
+    result = _result(body)
+    runtime = Runtime.build_from_spec(result.model)
+    held = sorted((t.token_name, t.holder) for t in runtime._state.tokens if t.token_name == "joined")
+    assert held == [("joined", "ann"), ("joined", "bo")]
+    assert runtime.advance("only_b", "ann", {}).outcome == "ok"
