@@ -150,7 +150,7 @@ ODP-EL-textX/
 │   │   ├── consent_scenario.el   Clinical AI consent (v2 grammar)
 │   │   └── consent.odpl          v1 grammar version
 │   ├── ecommerce/
-│   │   └── ecommerce_scenario.el (does not parse — see docs/CONCEPTS_INDEX.md (AM-93 note))
+│   │   └── ecommerce_scenario.el Non-clinical reference scenario (v2 grammar)
 │   ├── fhir/
 │   │   └── generated_governance.el  Output of FHIR mapper pipeline
 │   └── README.md
@@ -626,7 +626,7 @@ domain-independent. Never let clinical or FHIR concepts leak into
 |----------|------|---------|--------|
 | Clinical AI consent (v2) | `scenarios/consent/consent_scenario.el` | EDOC 2026 primary demonstration; Layer 4 validation | ✓ Complete |
 | Clinical AI consent (v1) | `scenarios/consent/consent.odpl` | v1 grammar version of same scenario | ✓ Stable |
-| E-commerce | `scenarios/ecommerce/ecommerce_scenario.el` | Secondary validation scenario | Does not parse — see docs/CONCEPTS_INDEX.md (AM-93 note) |
+| E-commerce | `scenarios/ecommerce/ecommerce_scenario.el` | Non-clinical reference scenario: a firm's system orders under a revocable authority and the firm answers for it | ✓ Complete; limits in `scenarios/README.md` |
 | FHIR-generated | `scenarios/fhir/generated_governance.el` | Output of FHIR mapper pipeline | ✓ Complete |
 | Kent Library | Annex B.2 of X.911 | Thomas's regression baseline (in pyodpel test suite) | ✓ Stable |
 | GP-referral | `scenarios/gp_referral/gp_referral_scenario.el` | Multi-party delegation across primary/specialist care; federation scenario | Superseded by `scenarios/referral/referral_scenario.el` (see `scenarios/README.md`) |

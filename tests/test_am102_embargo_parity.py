@@ -206,8 +206,7 @@ def test_w18_flags_class_c_only(class_spec):
 def test_w18_silent_on_tracked_scenarios():
     for path in sorted((_REPO / "scenarios").glob("**/*.el")):
         result = _quiet(parse, path, validate=False)
-        if result.model is None:
-            continue  # ecommerce_scenario.el does not parse
+        assert result.model is not None, (path, result.errors)
         assert not [m for m in validate_spec(result.model) if m.startswith("[W-18]")], path
 
 

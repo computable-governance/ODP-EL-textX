@@ -39,15 +39,68 @@
       "policy_values": []
     },
     "scenarios/ecommerce/ecommerce_scenario.el": {
-      "parsed": false,
-      "errors": [
+      "parsed": true,
+      "errors": [],
+      "warnings": [
         [
-          "SYNTAX",
-          "scenarios/ecommerce/ecommerce_scenario.el:69:9: Expected 'delegated_from' or 'principal_of' or '}' => '\"         *sub_delega'"
+          "W-instances-not-modelled",
+          "Community 'commerceCommunity': role 'customerRole' allows any number of occurrences; the run time and verifier treat it as one role until occurrences are supported. (clause to be confirmed)"
+        ],
+        [
+          "W-burden-not-modelled",
+          "Burden 'sameDayShipmentBurden' has no root: no Commitment or other construct creates it for a holder, so the pre-execution model has no obligation for it and the verifier gives no verdict on it. Add a Commitment by the object accountable for it. Action 'acceptOrderBeforeCutoff' creates it (effect create), so only a hybrid model sees it once it exists. (§7.8.7, §6.4.1, §7.10.3)"
+        ],
+        [
+          "W-burden-not-modelled",
+          "Burden 'replenishBurden' has no root: no Commitment or other construct creates it for a holder, so the pre-execution model has no obligation for it and the verifier gives no verdict on it. Add a Commitment by the object accountable for it. Action 'reportReorderPoint' creates it (effect create), so only a hybrid model sees it once it exists. (§7.8.7, §6.4.1, §7.10.3)"
+        ],
+        [
+          "W-burden-not-modelled",
+          "Burden 'adjustInventoryBurden' has no root: no Commitment or other construct creates it for a holder, so the pre-execution model has no obligation for it and the verifier gives no verdict on it. Add a Commitment by the object accountable for it. Action 'receiveGoods' creates it (effect create), so only a hybrid model sees it once it exists. (§7.8.7, §6.4.1, §7.10.3)"
+        ],
+        [
+          "W-burden-not-modelled",
+          "Burden 'adjustOrdersBurden' has no root: no Commitment or other construct creates it for a holder, so the pre-execution model has no obligation for it and the verifier gives no verdict on it. Add a Commitment by the object accountable for it. Action 'receiveGoods' creates it (effect create), so only a hybrid model sees it once it exists. (§7.8.7, §6.4.1, §7.10.3)"
+        ],
+        [
+          "W-burden-not-modelled",
+          "Burden 'restockingFeeBurden' has no root: no Commitment or other construct creates it for a holder, so the pre-execution model has no obligation for it and the verifier gives no verdict on it. Add a Commitment by the object accountable for it. Action 'chargeRestockingFee' creates it (effect create), so only a hybrid model sees it once it exists. (§7.8.7, §6.4.1, §7.10.3)"
+        ],
+        [
+          "W-fill-not-modelled",
+          "Role 'widgetSupplierRole' is filled by an action (assignWidgetSupplier): the verifier does not model the fill. A static model has no filler from it, so the role's actions and on_join tokens are missing for that filler; a hybrid model sees the filler only once the act has run. (§7.6.2 NOTE 2, §7.8.2)"
         ]
       ],
-      "warnings": [],
-      "policy_values": null
+      "policy_values": [
+        [
+          "automaticFeeThreshold",
+          "60 days"
+        ],
+        [
+          "backOrderPolicy",
+          "allowForFavoured"
+        ],
+        [
+          "cancellationWindow",
+          "24 hours"
+        ],
+        [
+          "creditPolicy",
+          "standardTerms"
+        ],
+        [
+          "defaultRecordProhibition",
+          "prohibited unless permitted"
+        ],
+        [
+          "restockingFee",
+          "5%"
+        ],
+        [
+          "supplyTerms",
+          "supply community terms"
+        ]
+      ]
     },
     "scenarios/ereferral/ereferral_model.el": {
       "parsed": true,

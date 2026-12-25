@@ -104,9 +104,7 @@ community C
             if w.startswith("[W-25]")] == ["inlineBurden"]
 
 
-# ecommerce_scenario.el does not parse (CONCEPTS_INDEX, AM-93 note).
-_SCENARIOS = sorted(p for p in glob.glob(str(_ROOT / "scenarios" / "**" / "*.el"), recursive=True)
-                    if not p.endswith("ecommerce_scenario.el"))
+_SCENARIOS = sorted(glob.glob(str(_ROOT / "scenarios" / "**" / "*.el"), recursive=True))
 
 
 @pytest.mark.parametrize("path", _SCENARIOS, ids=lambda p: Path(p).stem)
