@@ -5,6 +5,18 @@ All _notable_ changes to this project will be documented in this file.
 The format is based on _[Keep a Changelog][keepachangelog]_, and this project
 adheres to _[Semantic Versioning][semver]_.
 
+## [Unreleased]
+
+### Fixed
+
+- `decline()` records a decline and performs nothing. Before, it ran the
+  burden's action, so declining an offer carried out the work: its effects,
+  events, role fills and discharges. A decline now changes no token, checks no
+  role, permit, embargo or precondition, and gives an `ok` record named
+  `decline:<token>` with the effect line `declined burden '<token>'`. The offer
+  stays open. A decline still advances the tick by one, and is still refused
+  while an active strict burden stops time.
+
 ## [2.6.0] - 2026-12-14
 
 This release includes the amendment entries numbered 2.5.2-N in

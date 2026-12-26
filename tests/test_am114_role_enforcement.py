@@ -4,11 +4,11 @@ role declaring it (§7.8.2).
 
 Engine: advance() Step 2 refuses an actor that fills none of the roles
 declaring the action (an actor enrolled without a role fills none); an
-undeclared action has no role to check. claim() and decline() go through
-advance(), so the rule applies to them. Verifier: both builders restrict
-each action's performers to role fillers, from a fixed actor -> roles map
-(hybrid: state.actors; static: the spec's `fills` statements, unrestricted
-for a spec with none — transitional).
+undeclared action has no role to check. claim() goes through advance(), so
+the rule applies to it; decline() performs nothing, so it does not.
+Verifier: both builders restrict each action's performers to role fillers,
+from a fixed actor -> roles map (hybrid: state.actors; static: the spec's
+`fills` statements, unrestricted for a spec with none — transitional).
 """
 import contextlib
 import io
@@ -183,11 +183,16 @@ def _claim_runtime(role):
     return Runtime(state, spec)
 
 
-@pytest.mark.parametrize("call", ["claim", "decline"])
-def test_claim_and_decline_need_the_role(call):
-    rec = getattr(_claim_runtime(None), call)("claimBurden", "Doer")
+def test_claim_needs_the_role():
+    rec = _claim_runtime(None).claim("claimBurden", "Doer")
     assert _refused(rec, "Doer", "doerRole", "claimIt")
-    assert getattr(_claim_runtime("doerRole"), call)("claimBurden", "Doer").outcome == "ok"
+    assert _claim_runtime("doerRole").claim("claimBurden", "Doer").outcome == "ok"
+
+
+@pytest.mark.parametrize("role", [None, "doerRole"])
+def test_decline_does_not_need_the_role(role):
+    rec = _claim_runtime(role).decline("claimBurden", "Doer")
+    assert (rec.outcome, rec.reason) == ("ok", None)
 
 
 def test_undeclared_action_is_unrestricted():

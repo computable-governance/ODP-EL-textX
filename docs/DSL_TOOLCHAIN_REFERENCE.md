@@ -1065,9 +1065,10 @@ record, and the line `refused attempt already recorded: ...`.
 - Only Steps 5 and 6 record. A refusal before them (not enrolled, role,
   declaration Action, strict-mode freeze, preconditions) is not recorded,
   even when an embargo would also have refused the act.
-- `claim()` and `decline()` record nothing, and neither does a declarer's
+- A refused `claim()` records no attempt, and neither does a declarer's
   refusal in `declare_violation()` or `declare_breach()`: those are
-  refused declarations, not the violator's attempts.
+  refused declarations, not the violator's attempts. `decline()` performs
+  nothing, so Steps 5 and 6 do not apply to it.
 - Step 6 applies only to a declared action (open finding in
   `docs/CONCEPTS_INDEX.md`): an undeclared action is never refused for a
   missing permit, so no requirement attempt is recorded for it.
@@ -1242,6 +1243,8 @@ and an event the action emits is emitted at the claim. An emitted
 procurement tender had this bug before 2.4.0-5: accepting the award
 emitted the completion event and ended the cover duty at acceptance. The
 rewrite moves the completion event to a buyer act, `certifyCompletion`.
+`decline()` does not run the action, so a decline fills no role and emits
+no event.
 
 **Validator** (2.4.0-4):
 - `[fill-one-filler]` (error): one action fills the same role more than
@@ -2300,6 +2303,15 @@ python el_kripke.py    # runs synthetic consent scenario (§C.2 only)
   and is discharged without a claim. The hybrid verifier has no claim
   step: it treats claimable as pending, so it can discharge a burden
   nobody claimed
+- Declining: `decline()` records that the holder of a claimable burden
+  declines it, and performs nothing. No token changes, the burden's action
+  does not run, and its role, permits, embargoes and preconditions are not
+  checked. The record is `ok`, with action name `decline:<token>` and the
+  effect line `declined burden '<token>'`. The offer stays open: the same
+  holder may still claim it. A decline advances the tick by one, so it is
+  refused while an enrolled holder has an active strict burden, as
+  `advance_clock()` is; that blocked record carries the burden's
+  `for_action` as its action name
 - `setting_behaviour` and `community_object` (2.0.0): both are parsed, and
   `community_object` is validated (its `abstracts` community must be
   declared), but nothing reads either at runtime or in the verifier.

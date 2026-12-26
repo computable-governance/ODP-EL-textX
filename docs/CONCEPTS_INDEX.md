@@ -7048,8 +7048,9 @@ the tick by 1, never to `at_tick`; the watchdog catches the clock up with
 recorded under "No watchdog yet" below.
 
 **OPEN FINDING** — found in AM-111 Phase 1. `WorldState.tick` advances by
-one on every successful action (`advance()`, including `claim()` and
-`decline()`), `discharge_burden()`, `fire_event()`, each
+one on every successful action (`advance()`, including `claim()`), on a
+successful `decline()` (which performs no action), `discharge_burden()`,
+`fire_event()`, each
 revoke/reinstate of an Authorization or Delegation, and on
 `check_live_violations()` / `fire_violation_responses()` when they change
 something; by n on `advance_clock(n)`; not at all on a blocked action,
@@ -7093,7 +7094,8 @@ AM-114** (see `docs/el_grammar_amendments.md`). An action declared in some
 role may now be performed only by an actor that fills a role declaring it
 (§7.8.2); an actor enrolled without a role fills none, and an undeclared
 action stays unrestricted. The check is `advance()` Step 2, so it also
-covers `claim()`/`decline()`. Role fillers come from the specification:
+covers `claim()`. It does not cover `decline()`, which performs nothing
+(2.6.0-1). Role fillers come from the specification:
 `obj fills role` in Community and Federation bodies, read by
 `build_from_spec()`, `build_from_federation()`, the API builders and the
 static builder; the hybrid builder reads `state.actors`. Both

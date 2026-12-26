@@ -13594,3 +13594,53 @@ message and every role reference resolves as before.
 
 **Verification:** 105 new test cases in `tests/test_role_label_scope.py`. Full suite, run
 by the author: 2542 passed, 2 skipped, 1 deselected, 1 xfailed.
+
+## 2.6.0-1 (`decline()` records a decline and performs nothing)
+
+**Type:** engine change; no grammar, validator, verifier or API change. **Status:**
+confirmed.
+
+**Before.** `decline()` passed the burden's `for_action` to `advance()` with a reject
+fact. The fact only stopped the claim: the action itself still ran, so declining an offer
+applied its effects, emitted its event, filled its roles and discharged burdens. A decline
+was also refused when the actor lacked what the work needs (a role, a permit, a
+precondition, or freedom from an embargo).
+
+**Now.**
+- A decline changes no token and runs no action. The record is `ok`, with action name
+  `decline:<token>` and the single effect line `declined burden '<token>'`.
+- The role, permit, embargo and precondition checks do not apply: declining is not doing
+  the work.
+- The offer stays open: the same actor may still claim or accept it.
+- The tick advances by one, as before.
+- The strict-mode freeze still refuses a decline, with the same blocked record as before
+  (its action name is the burden's `for_action`). A decline moves the tick, and time may
+  not pass while an enrolled holder has an active strict burden. This is a rule about time
+  passing, not a check on the work.
+- Unchanged: `KeyError` for an undeclared token, and a blocked record when the actor holds
+  no claimable copy.
+
+This corrects the AM-114 and 2.3.0-8 entries above where they describe `decline()` as
+going through `advance()`.
+
+**Rationale.** §7.8.2 constrains the behaviour a role filler performs. A decline performs
+none of the offered behaviour.
+
+**Consequences.**
+- Before, a decline whose action discharged a burden passed the freeze as progress. It now
+  discharges nothing, so the freeze always refuses it.
+- `Runtime.accountability_chain()` matches token names in effect lines, so a burden's chain
+  now includes its declines.
+
+**Parity.** Row R32 added and row R25 corrected in `docs/ENGINE_VERIFIER_PARITY.md`. The
+verifier has no decline edge and needs none: the decline's only change to the state is a
+tick.
+
+**Files changed:** `toolchain/el_engine.py`, `toolchain/el_runtime.py`,
+`tests/test_runtime_claim_decline.py`, `tests/test_am114_role_enforcement.py`,
+`tests/test_refused_attempt_records.py`, `CHANGELOG.md`,
+`docs/DSL_TOOLCHAIN_REFERENCE.md`, `docs/ENGINE_VERIFIER_PARITY.md`,
+`docs/CONCEPTS_INDEX.md`, `docs/el_grammar_amendments.md`, and the repository context file.
+
+**Verification:** 8 more test cases than before. Full suite: 2554 passed, 2 skipped,
+1 deselected, 1 xfailed.

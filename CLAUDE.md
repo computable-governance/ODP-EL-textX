@@ -292,7 +292,9 @@ validator warning `[W-embargo-deadline]`. Then 2.5.2-2: a role's
 `instances:` line, six validator errors and two warnings on role counts,
 names and `isa`, read by the validator only. Then 2.5.2-3: role references
 looked up per community, `Community.role`, `each` / `one` before an effect's
-role, four validator errors and one warning, static only.
+role, four validator errors and one warning, static only. Then 2.6.0-1:
+`decline()` records a decline and performs nothing (no action, no token
+change); the strict-mode freeze still refuses it.
 
 ### 5.7 Role fulfilment (AM-114)
 `obj fills role` in a Community or Federation body (§7.8.2; the AM-40
@@ -522,9 +524,9 @@ PolicyEnvelope is checked by the validator only (`envelope-membership`,
   one `[W-strict-precondition]`.
 - **Engine and verifier parity.** `docs/ENGINE_VERIFIER_PARITY.md` sets
   each engine rule beside the Kripke rule that models it. It is partial:
-  it has rows R1 to R30 (R1 to R18: deadlines,
+  it has rows R1 to R32 (R1 to R18: deadlines,
   the clock, policy values, preconditions, standing duties; R19:
-  policy-fed deadlines; R20 to R30: later changes, listed in its header).
+  policy-fed deadlines; R20 to R32: later changes, listed in its header).
 
 **2.2.0 additions** (entries 2.2.0-1 to 2.2.0-13 in
 `docs/el_grammar_amendments.md`; full text in the same sections of

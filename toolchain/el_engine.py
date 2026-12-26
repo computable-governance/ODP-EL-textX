@@ -221,8 +221,9 @@ class ViolationRecord:
 class LiveEvaluation:
     """A runtime-synthesized Evaluation fact (DN_005 §3 Option C) —
     the live-path counterpart to a spec-declared Evaluation element.
-    Constructed fresh for each claim()/decline() call, scoped only to
-    that call's advance() invocation — not persisted across calls.
+    Constructed fresh for each claim() call, scoped only to that call's
+    advance() invocation — not persisted across calls. decline() builds
+    none: it does not call advance().
     Only result_code == "accept" folds into advance()'s
     accept_evaluations gating set; a "reject" fact has no gating
     effect, mirroring a spec-declared reject Evaluation's existing
@@ -1307,17 +1308,17 @@ def advance(
     facts       : dict mapping precondition strings to truthy values;
                   absent key → blocked  (fail-safe)
     live_evaluations : runtime-synthesized accept/reject facts (DN_005 §3
-                  Option C — claim()/decline()) folded into the same
-                  accept_evaluations gating set spec-declared Evaluation
-                  elements already build below.
+                  Option C) folded into the same accept_evaluations gating
+                  set spec-declared Evaluation elements already build
+                  below. claim() passes an accept fact; decline() does not
+                  call advance().
     record_refused_attempts : 2.3.0-8, keyword only, off by default. When
                   set, a refusal at Step 5 (an active embargo the actor
                   holds covers the action) or Step 6 (a required permit not
                   held) is also recorded as a ViolationRecord with source
                   'refused_attempt' (_refused_attempt()). Runtime.advance()
                   sets it; a dry run or any other hypothetical call leaves
-                  it off and records nothing. claim() and decline() never
-                  set it.
+                  it off and records nothing. claim() never sets it.
 
     Role fills (2.4.0-3): an action's `effect fill R with X` lines are
     checked at Step 6b, after the permit check, against the current state
@@ -3286,17 +3287,26 @@ def decline(
     state: WorldState, spec, token_name: str, actor_name: str,
 ) -> Tuple[WorldState, TransitionRecord]:
     """
-    DN_005 §3 Option C sibling: symmetric construction to claim(),
-    same call shape, but the synthesized fact has result_code=
-    "reject" — which advance()'s gating never treats as
-    claim-worthy, so this remains a functional no-op (mirrors
-    test_live_reject_evaluation_is_a_no_op's verified behavior:
-    outcome='ok', effects=()). Recording it anyway (rather than
-    short-circuiting before calling advance()) means it still
-    appends a real TransitionRecord to the caller's ledger —
-    the audit-trail distinction between "declined" and "never
-    touched" that DN_005 §3 asks for, with no new persistent state
-    needed. Same KeyError/blocked-record conventions as claim().
+    Record that actor_name declines a claimable burden, and perform
+    nothing: the burden's for_action is not run, so no effect, event,
+    role fill or discharge happens and no token changes. The offer stays
+    open: the same actor may still claim or accept it later.
+
+    Declining is not doing the work, so the role, permits, embargoes and
+    preconditions of for_action are not checked.
+
+    The record is 'ok', with action_name "decline:<token_name>" and the
+    single effect line "declined burden '<token_name>'". It keeps
+    "declined" apart from "never touched" in the caller's ledger. The
+    tick advances by one, as for every applied act.
+
+    Because it moves the tick, a decline is refused while an enrolled
+    holder has an active strict burden, as advance_clock() is: time may
+    not pass then. This is a rule about time, not a check on the work.
+    That blocked record carries for_action as its action_name.
+
+    Raises KeyError for an undeclared token_name, and returns a blocked
+    record when actor_name holds no claimable copy, both as claim() does.
     """
     token_el = None
     for el in spec.elements:
@@ -3320,10 +3330,21 @@ def decline(
             tick,
         )
 
-    fact = LiveEvaluation(token_name=token_name, actor_name=actor_name,
-                           result_code="reject", tick=tick)
-    return advance(state, tok.for_action, spec, actor_name,
-                    live_evaluations=[fact])
+    blocking = _strict_actionable_burdens(state)
+    if blocking:
+        reason = _strict_block_reason(blocking, "before this action can proceed")
+        return _blocked(state, actor_name, tok.for_action, reason, tick)
+
+    record = TransitionRecord(
+        tick=tick,
+        actor_name=actor_name,
+        action_name=f"decline:{token_name}",
+        outcome="ok",
+        discharged=(),
+        effects=(f"declined burden '{token_name}'",),
+        violations=(),
+    )
+    return state.with_tick(tick + 1), record
 
 
 def discharge_burden(

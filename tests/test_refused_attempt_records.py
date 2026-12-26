@@ -10,7 +10,7 @@ occurred_at = declared_at = the tick, declared_by 'system'. Only
 Runtime.advance() sets it; the keyword is off by default, so engine calls
 and dry runs record nothing. The reason and blocked_by are unchanged; one
 effect line is added. A repeat at the same tick adds no record. No other
-refusal is recorded, nor claim(), decline() or a declarer's refusal.
+refusal is recorded, nor a claim()'s, a decline()'s or a declarer's.
 Kripke: absent in both builders (parity R25).
 """
 import contextlib
@@ -223,14 +223,22 @@ def test_an_undeclared_action_needs_no_permit_and_records_nothing():
     assert rt.current_state().violation_records == ()
 
 
-def test_claim_and_decline_record_nothing():
-    for method in ("claim", "decline"):
-        rt = _runtime(("takeB", "Ag"), ("stopE", "Ag"), ("useP", "Ag"),
-                      states={"takeB": "claimable"})
-        record = getattr(rt, method)("takeB", "Ag")
-        assert (record.outcome, record.reason) == ("blocked", _EMBARGO)
-        assert record.violation_records == () and record.effects == ()
-        assert rt.current_state().violation_records == ()
+def test_a_refused_claim_records_nothing():
+    rt = _runtime(("takeB", "Ag"), ("stopE", "Ag"), ("useP", "Ag"),
+                  states={"takeB": "claimable"})
+    record = rt.claim("takeB", "Ag")
+    assert (record.outcome, record.reason) == ("blocked", _EMBARGO)
+    assert record.violation_records == () and record.effects == ()
+    assert rt.current_state().violation_records == ()
+
+
+def test_a_decline_under_an_embargo_is_ok_and_records_no_violation():
+    rt = _runtime(("takeB", "Ag"), ("stopE", "Ag"), ("useP", "Ag"),
+                  states={"takeB": "claimable"})
+    record = rt.decline("takeB", "Ag")
+    assert (record.outcome, record.reason) == ("ok", None)
+    assert record.violation_records == () and record.violations == ()
+    assert rt.current_state().violation_records == ()
 
 
 def test_a_declarers_refusal_is_not_recorded():

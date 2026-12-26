@@ -323,9 +323,11 @@ class Runtime:
         return record
 
     def decline(self, token_name: str, actor_name: str) -> TransitionRecord:
-        """Record a declined claim for a CLAIMABLE burden token — a
-        functional no-op, but appended to the ledger for audit parity
-        with claim(). (DN_005 §3 Option C)"""
+        """Record that actor_name declines a CLAIMABLE burden token, and
+        append the record to the ledger. Nothing is performed: the burden's
+        action does not run, no token changes, and the offer stays open.
+        The tick advances by one, so a decline is refused while a strict
+        burden stops time. (DN_005 §3 Option C)"""
         new_state, record = _engine_decline(
             self._state, self._spec, token_name, actor_name
         )
