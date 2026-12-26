@@ -297,7 +297,8 @@ role, four validator errors and one warning, static only. Then 2.6.0-1:
 change); the strict-mode freeze still refuses it. Then 2.6.0-2: `claim()`
 takes the burden (claimable to active, siblings lapsed) and performs
 nothing; the action takes a separate `advance()`. The claimant must be
-enrolled and fill the role, and the freeze refuses a claim.
+enrolled and fill the role, and the freeze refuses a claim. Then 2.6.0-3:
+the claim step changes only copies in state `claimable`.
 
 ### 5.7 Role fulfilment (AM-114)
 `obj fills role` in a Community or Federation body (§7.8.2; the AM-40

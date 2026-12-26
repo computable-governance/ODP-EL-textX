@@ -1287,8 +1287,9 @@ def _claim_burdens(spec, tokens: List[TokenInstance], claimed: List[str], actor_
                    effects_log: List[str], causes: dict) -> List[TokenInstance]:
     """The claim step, shared by advance() (Step 7a-claim) and claim():
     actor_name's burdens named in `claimed` go 'claimable' -> 'active', and
-    their claimable siblings lapse. Returns the new token list; appends to
-    effects_log and notes the siblings' causes in `causes`.
+    their claimable siblings lapse. A copy in any other state is unchanged.
+    Returns the new token list; appends to effects_log and notes the
+    siblings' causes in `causes`.
 
     Claiming makes a masked, pool-offered burden live; it does not complete
     it. A later advance() call discharges it like any other active burden.
@@ -1301,7 +1302,7 @@ def _claim_burdens(spec, tokens: List[TokenInstance], claimed: List[str], actor_
     reject, which leaves the burden 'claimable' for the rest of the pool."""
     tokens = [
         _transition(t, "active")
-        if t.token_name in claimed and t.holder == actor_name
+        if t.token_name in claimed and t.holder == actor_name and t.state == "claimable"
         else t
         for t in tokens
     ]

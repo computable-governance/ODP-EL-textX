@@ -13709,3 +13709,31 @@ with it.
 
 **Verification:** 7 more test cases than before. Full suite: 2561 passed, 2 skipped,
 1 deselected, 1 xfailed.
+
+## 2.6.0-3 (the claim step changes claimable copies only)
+
+**Type:** engine fix; no grammar, validator, verifier or API change. **Status:**
+confirmed.
+
+**Before.** The claim step matched burdens by name and holder, not by state. When an actor
+held a claimable copy of a burden beside another copy of it, a claim made both active, so
+a discharged copy was revived. The effect line named the burden once, as if one copy had
+changed.
+
+**Now.** Only copies in state `claimable` become active; a copy in any other state is
+unchanged and gets no token event. The rule is in `_claim_burdens()`, so it holds for
+`claim()` and for `advance()` with an accept Evaluation. Several claimable copies held by
+the actor are still claimed together, with one effect line each.
+
+**Rationale.** A claim takes up an offer. A discharged burden is not on offer, and its
+state is final.
+
+**Parity.** Row R33 in `docs/ENGINE_VERIFIER_PARITY.md` states the rule. The static
+verifier's rule C1 already moves only a `CLAIMABLE` obligation.
+
+**Files changed:** `toolchain/el_engine.py`, `tests/test_runtime_claim_decline.py`,
+`CHANGELOG.md`, `docs/ENGINE_VERIFIER_PARITY.md`, `docs/el_grammar_amendments.md`, and the
+repository context file.
+
+**Verification:** 2 more test cases than before. Full suite: 2563 passed, 2 skipped,
+1 deselected, 1 xfailed.

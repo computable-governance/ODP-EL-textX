@@ -25,6 +25,10 @@ adheres to _[Semantic Versioning][semver]_.
   when the work is performed. A claim still advances the tick by one, and is
   refused while an active strict burden stops time. **Callers that relied on
   `claim()` to perform the action must now call `advance()` as well.**
+- Claiming a burden changes only its claimable copies. Before, another copy of
+  the same burden held by the same actor became active too, whatever its state,
+  so a discharged copy was revived. This applies to `claim()` and to
+  `advance()` with an accept Evaluation.
 
 ## [2.6.0] - 2026-12-14
 

@@ -12,6 +12,8 @@ Runtime.decline() directly instead of advance() with a pre-declared spec
 Evaluation. The rest use a small specification of their own, whose offered
 action has every kind of consequence, to show that neither causes any.
 """
+from dataclasses import replace
+
 import pytest
 
 from el_engine import (
@@ -344,3 +346,43 @@ def test_performing_an_offered_action_with_an_accept_still_claims_and_performs()
     assert "created 'createdB' for 'Worker'" in record.effects
     states = {t.token_name: t.state for t in new_state.tokens}
     assert states["offerB"] == "active" and states["sameActionB"] == "discharged"
+
+
+# ── A claim changes claimable copies only ────────────────────────────────────
+
+def _two_copies_runtime():
+    """Worker holds a discharged copy of offerB beside a claimable one."""
+    runtime = _work_runtime("workP")
+    spec, state = runtime._spec, runtime.current_state()
+    offer = token_from_spec(spec, "offerB", "Worker", 0)
+    state = grant_token(state, replace(offer, state="discharged"))
+    state = grant_token(state, replace(offer, granted_at_tick=5))
+    return Runtime(state, spec)
+
+
+def _copies(state):
+    return [(t.granted_at_tick, t.state) for t in state.tokens if t.token_name == "offerB"]
+
+
+def test_claim_leaves_a_discharged_copy_discharged():
+    runtime = _two_copies_runtime()
+    record = runtime.claim("offerB", "Worker")
+    assert record.outcome == "ok"
+    assert record.effects == ("claimed burden 'offerB'",)
+    assert _copies(runtime.current_state()) == [(0, "discharged"), (5, "active")]
+    assert [(e.granted_at_tick, e.from_state, e.to_state) for e in record.token_events] == [
+        (5, "claimable", "active")]
+
+
+def test_advance_with_an_accept_leaves_a_discharged_copy_discharged():
+    runtime = _two_copies_runtime()
+    accept = LiveEvaluation(token_name="offerB", actor_name="Worker",
+                            result_code="accept", tick=0)
+    new_state, record = advance(runtime.current_state(), "doWork", runtime._spec, "Worker",
+                                {"ready": True}, [accept])
+    assert record.outcome == "ok"
+    assert "claimed burden 'offerB'" in record.effects
+    assert _copies(new_state) == [(0, "discharged"), (5, "active")]
+    assert [(e.granted_at_tick, e.from_state, e.to_state)
+            for e in record.token_events if e.token_name == "offerB"] == [
+        (5, "claimable", "active")]
