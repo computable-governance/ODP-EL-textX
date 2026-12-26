@@ -313,8 +313,10 @@ class Runtime:
         return record
 
     def claim(self, token_name: str, actor_name: str) -> TransitionRecord:
-        """Dynamically claim a CLAIMABLE burden token and append the
-        event to the ledger. (DN_005 §3 Option C)"""
+        """Take a CLAIMABLE burden token as actor_name, and append the record
+        to the ledger. The burden becomes active and its claimable siblings
+        lapse; its action is not performed, which takes a later advance().
+        (DN_005 §3 Option C)"""
         new_state, record = _engine_claim(
             self._state, self._spec, token_name, actor_name
         )

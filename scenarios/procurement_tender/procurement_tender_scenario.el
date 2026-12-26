@@ -393,8 +393,8 @@ authorization subcontractApprovalForContractor {
 }
 
 // The award is accepted at runtime, not declared here: the accepting
-// supplier's claim (el_runtime Runtime.claim()) is a live accept
-// Evaluation by the holder of the claimable burden. Writing a spec-level
+// supplier, who holds the claimable burden, takes it by a claim
+// (el_runtime Runtime.claim()). Writing a spec-level
 // `evaluation ... result: accept` would fix the winner in the
 // specification itself.
 

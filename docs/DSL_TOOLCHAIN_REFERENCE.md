@@ -831,7 +831,7 @@ names what it refers to:
 | cause | cause_ref | the change |
 |---|---|---|
 | `initial` | — | a grant in the build record |
-| `action` | the action | what `advance()` does by default: a create effect, a discharge by a destroy effect or by `for_action`, pend (active instances only), activate (pending instances only), transfer, clone, claim |
+| `action` | the action, or `claim:<token>` for a `claim()` | what `advance()` does by default: a create effect, a discharge by a destroy effect or by `for_action`, pend (active instances only), activate (pending instances only), transfer, clone, claim; and the burden a `claim()` makes active |
 | `event` | the event | a discharge by `discharged_by`, an activation by `triggered_by`, a standing duty's term ended by `ended_by`; from an emitting action or `fire_event()` |
 | `sibling` | the sibling discharged or claimed | a burden superseded in an `any_discharged` group, or lapsed when a sibling is claimed |
 | `deadline` | — | a duration deadline elapsed (`check_live_violations()`), or a permit's time limit is up, in either form. A date-form burden uses `date_due`; a date-form permit uses `deadline` |
@@ -1065,10 +1065,11 @@ record, and the line `refused attempt already recorded: ...`.
 - Only Steps 5 and 6 record. A refusal before them (not enrolled, role,
   declaration Action, strict-mode freeze, preconditions) is not recorded,
   even when an embargo would also have refused the act.
-- A refused `claim()` records no attempt, and neither does a declarer's
-  refusal in `declare_violation()` or `declare_breach()`: those are
-  refused declarations, not the violator's attempts. `decline()` performs
-  nothing, so Steps 5 and 6 do not apply to it.
+- A declarer's refusal in `declare_violation()` or `declare_breach()`
+  records no attempt: those are refused declarations, not the violator's
+  attempts. `claim()` and `decline()` perform nothing, so Steps 5 and 6 do
+  not apply to them; an attempt is recorded when a claimed burden's action
+  is refused at its performance.
 - Step 6 applies only to a declared action (open finding in
   `docs/CONCEPTS_INDEX.md`): an undeclared action is never refused for a
   missing permit, so no requirement attempt is recorded for it.
@@ -1236,15 +1237,14 @@ emitted event (`triggered_by`) shows one `granted` event, in state
 Role membership itself has no structured event; who filled a role at
 which tick is read from the effect line.
 
-**Claims fill too.** `claim()` runs the burden's `for_action` through
-`advance()`, so a claim of a burden whose action fills a role fills it,
-and an event the action emits is emitted at the claim. An emitted
-`ended_by` event therefore ends a standing duty at the claim. The
-procurement tender had this bug before 2.4.0-5: accepting the award
-emitted the completion event and ended the cover duty at acceptance. The
-rewrite moves the completion event to a buyer act, `certifyCompletion`.
-`decline()` does not run the action, so a decline fills no role and emits
-no event.
+**Claims and declines fill nothing.** Neither `claim()` nor `decline()`
+runs the burden's `for_action`, so neither fills a role or emits an event.
+A burden whose action fills a role fills it when the action is performed,
+after the claim, and an event the action emits (an `ended_by` event of a
+standing duty, for example) is emitted then. Performing a claimable
+burden's action directly, with an accept Evaluation by its holder, is a
+different act: `advance()` claims the burden and performs the action in one
+step, so that act does fill and emit.
 
 **Validator** (2.4.0-4):
 - `[fill-one-filler]` (error): one action fills the same role more than
@@ -2294,10 +2294,18 @@ python el_kripke.py    # runs synthetic consent scenario (§C.2 only)
   does not handle semantic equivalence of differently-worded rules
 
 **Runtime engine:**
-- Claiming (2.0.0): a burden offered to a pool is claimable, and the
-  holder who made the accept Evaluation claims it by performing its action
-  or calling `claim()`; an accept alone changes nothing and a reject is a
-  no-op. The engine enforces this. The static verifier does so only for
+- Claiming (2.0.0): a burden offered to a pool is claimable. Its holder
+  claims it by calling `claim()`, which needs no Evaluation, or, having
+  made the accept Evaluation, by performing its action; an accept alone
+  changes nothing and a reject is a no-op. `claim()` makes the burden
+  active, lapses its claimable siblings and performs nothing: a later
+  `advance()` performs the action and discharges the burden. Its record is
+  `ok`, with action name `claim:<token>`. The claimant must be enrolled and
+  fill a role that declares the action; permits, embargoes and
+  preconditions apply at the performance. A claim advances the tick by one
+  and is refused while an enrolled holder has an active strict burden; the
+  records of these refusals carry the burden's `for_action` as their action
+  name. The static verifier models a claim only for
   members of an `any_discharged` group that has a structured Evaluation; a
   burden declared `state: claimable` outside such a group starts pending
   and is discharged without a claim. The hybrid verifier has no claim

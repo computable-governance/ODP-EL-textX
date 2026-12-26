@@ -16,6 +16,15 @@ adheres to _[Semantic Versioning][semver]_.
   `decline:<token>` with the effect line `declined burden '<token>'`. The offer
   stays open. A decline still advances the tick by one, and is still refused
   while an active strict burden stops time.
+- `claim()` takes the burden and performs nothing. Before, it ran the burden's
+  action, so claiming an offer carried out the work. A claim now makes the
+  burden active and lapses its claimable siblings, and gives an `ok` record
+  named `claim:<token>`; performing the action takes a separate `advance()`,
+  which discharges the burden. The claimant must still be enrolled and fill a
+  role that declares the action; permits, embargoes and preconditions apply
+  when the work is performed. A claim still advances the tick by one, and is
+  refused while an active strict burden stops time. **Callers that relied on
+  `claim()` to perform the action must now call `advance()` as well.**
 
 ## [2.6.0] - 2026-12-14
 

@@ -15,8 +15,8 @@ Mechanisms under test:
   - the award fills contractorRole with the winner (effect fill, 2.4.0-3),
     and the role's on_join duties are granted to the winner only; neither
     the panel nor the probity officer may fill it (excludes_role)
-  - the winner's acceptance (a live accept Evaluation, Runtime.claim()) claims
-    its contract burden and lapses the other bid; the other bidder does not
+  - the winner's acceptance (Runtime.claim()) makes its contract burden
+    active and lapses the other bid; the other bidder does not
     fill the contractor role, so it cannot accept
   - incident notification: eventual, "24 hours" from the contractor's own
     incident report, escalated to the principal when late

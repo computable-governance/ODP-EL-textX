@@ -1,21 +1,22 @@
 """
 Runtime.claim()/Runtime.decline() verification (DN_005 §3 Option C).
 
-toolchain/el_engine.py's claim() is a thin wrapper that synthesizes a live
-accept Evaluation-equivalent fact (LiveEvaluation) and routes it through
-the EXISTING C1/7a-claim gating logic inside advance() — no duplicate
-transition logic. decline() records the decline and performs nothing: it
-does not call advance(), changes no token, and leaves the offer open.
+toolchain/el_engine.py's claim() takes the burden and performs nothing: it
+makes the token changes of advance()'s claim step, by the same code, and
+the burden's action takes a later advance(). decline() records the decline
+and performs nothing: it changes no token, and leaves the offer open.
 
 The first tests reuse the scenario file and seeded-state helper pattern of
 tests/test_erequesting_claiming_scenario.py, but call Runtime.claim() and
 Runtime.decline() directly instead of advance() with a pre-declared spec
 Evaluation. The rest use a small specification of their own, whose offered
-action has every kind of consequence, to show that a decline causes none.
+action has every kind of consequence, to show that neither causes any.
 """
 import pytest
 
-from el_engine import TokenInstance, enroll, grant_token, initial_state, token_from_spec
+from el_engine import (
+    LiveEvaluation, TokenInstance, advance, enroll, grant_token, initial_state, token_from_spec,
+)
 from el_parser import parse, parse_string
 from el_runtime import Runtime
 
@@ -167,9 +168,7 @@ def _states(runtime):
 
 
 def test_decline_performs_none_of_the_actions_consequences():
-    # No precondition here, so that a claim can go through for comparison.
-    body = _WORK.replace('            precondition: "ready"\n', "")
-    declined, claimed = _work_runtime(*_HELD, body=body), _work_runtime(*_HELD, body=body)
+    declined, performed = _work_runtime(*_HELD), _work_runtime(*_HELD)
     before = declined.current_state()
 
     record = declined.decline("offerB", "Worker")
@@ -180,19 +179,20 @@ def test_decline_performs_none_of_the_actions_consequences():
     assert after.actors == before.actors    # no role filled
 
     # The same action does have all these consequences when it is performed.
-    assert claimed.claim("offerB", "Worker").outcome == "ok"
-    states = _states(claimed)
+    assert performed.claim("offerB", "Worker").outcome == "ok"
+    assert performed.advance("doWork", "Worker", {"ready": True}).outcome == "ok"
+    states = _states(performed)
     assert states["createdB"] == "active"
     assert states["waitingB"] == "active"
     assert states["sameActionB"] == "discharged" and states["eventB"] == "discharged"
-    assert claimed.current_state().actors != before.actors
+    assert performed.current_state().actors != before.actors
 
 
 def test_decline_needs_no_permit_or_precondition():
     runtime = _work_runtime("offerB")
     assert runtime.advance("doWork", "Worker", {"ready": True}).reason == (
         "required permit 'workP' not held by actor")
-    assert "ready" in runtime.claim("offerB", "Worker").reason
+    assert "ready" in runtime.advance("doWork", "Worker").reason
     record = runtime.decline("offerB", "Worker")
     assert (record.outcome, record.reason) == ("ok", None)
 
@@ -244,3 +244,103 @@ def test_decline_unknown_token_or_no_claimable_copy():
     assert (record.outcome, record.action_name) == ("blocked", "decline:offerB")
     assert record.reason == "no claimable 'offerB' token held by 'Worker'"
     assert runtime.current_state() == before
+
+
+# ── A claim takes the burden and performs nothing ────────────────────────────
+
+def test_claim_performs_none_of_the_actions_consequences():
+    runtime = _work_runtime(*_HELD)
+    runtime.advance_clock(3)
+    before = runtime.current_state()
+
+    record = runtime.claim("offerB", "Worker")
+    after = runtime.current_state()
+    assert record.outcome == "ok"
+    assert record.action_name == "claim:offerB"
+    assert record.effects == ("claimed burden 'offerB'",)
+    assert record.discharged == () and record.violations == ()
+    assert [(e.event, e.token_name, e.from_state, e.by, e.cause, e.cause_ref)
+            for e in record.token_events] == [
+        ("active", "offerB", "claimable", "Worker", "action", "claim:offerB")]
+    assert (record.tick, after.tick) == (3, 4)
+
+    # Only the claimed burden changed: nothing created, discharged or activated.
+    assert _states(runtime) == {
+        "offerB": "active", "sameActionB": "active", "waitingB": "pending",
+        "eventB": "active", "workP": "active"}
+    assert after.tokens[1:] == before.tokens[1:]
+    assert after.actors == before.actors    # no role filled
+
+
+def test_performing_the_action_after_a_claim_discharges_the_burden():
+    runtime = _work_runtime(*_HELD)
+    runtime.claim("offerB", "Worker")
+    record = runtime.advance("doWork", "Worker", {"ready": True})
+    assert record.outcome == "ok"
+    assert set(record.discharged) == {"offerB", "sameActionB", "eventB"}
+    assert _states(runtime) == {
+        "offerB": "discharged", "sameActionB": "discharged", "eventB": "discharged",
+        "waitingB": "active", "createdB": "active", "workP": "active"}
+    assert ("Helper", "helperRole") in {
+        (a.actor_name, a.role_name) for a in runtime.current_state().actors}
+
+
+def test_claim_without_the_permit_is_ok_and_the_performance_is_refused():
+    runtime = _work_runtime("offerB")
+    record = runtime.claim("offerB", "Worker")    # no permit, and no fact reported
+    assert (record.outcome, record.reason) == ("ok", None)
+    assert _states(runtime) == {"offerB": "active"}
+
+    assert "ready" in runtime.advance("doWork", "Worker").reason
+    refused = runtime.advance("doWork", "Worker", {"ready": True})
+    assert refused.outcome == "blocked"
+    assert refused.reason == "required permit 'workP' not held by actor"
+    assert _states(runtime) == {"offerB": "active"}
+
+
+@pytest.mark.parametrize("role, enrolled, reason", [
+    ("helperRole", True, "actor 'Helper' does not fill role 'workerRole', "
+                         "which declares action 'doWork'"),
+    (None, False, "actor 'Helper' is not enrolled"),
+])
+def test_claim_without_the_role_or_enrolment_is_refused(role, enrolled, reason):
+    spec = parse_string(_WORK, validate=False).model
+    state = initial_state(spec)
+    if enrolled:
+        state = enroll(state, "Helper", role_name=role)
+    runtime = Runtime(grant_token(state, token_from_spec(spec, "offerB", "Helper", 0)), spec)
+    before = runtime.current_state()
+    record = runtime.claim("offerB", "Helper")
+    assert (record.outcome, record.reason, record.action_name) == ("blocked", reason, "doWork")
+    assert runtime.current_state() == before
+
+
+def test_claim_is_refused_while_a_strict_burden_stops_time():
+    # sameActionB is no way through: a claim discharges nothing.
+    runtime = _work_runtime("offerB", "sameActionB", "strictB")
+    before = runtime.current_state()
+    record = runtime.claim("offerB", "Worker")
+    assert record.outcome == "blocked"
+    assert "strictB" in record.reason
+    assert record.reason.endswith("before this action can proceed")
+    assert record.action_name == "doWork"
+    assert record.effects == ()
+    assert runtime.current_state() == before
+
+    assert runtime.advance("urgent", "Worker").discharged == ("strictB",)
+    assert runtime.claim("offerB", "Worker").outcome == "ok"
+
+
+def test_performing_an_offered_action_with_an_accept_still_claims_and_performs():
+    """advance() with an accept Evaluation is a different act from claim():
+    it performs the action, and claims the burden in the same step."""
+    runtime = _work_runtime(*_HELD)
+    accept = LiveEvaluation(token_name="offerB", actor_name="Worker",
+                            result_code="accept", tick=0)
+    new_state, record = advance(runtime.current_state(), "doWork", runtime._spec, "Worker",
+                                {"ready": True}, [accept])
+    assert record.outcome == "ok" and record.action_name == "doWork"
+    assert "claimed burden 'offerB'" in record.effects
+    assert "created 'createdB' for 'Worker'" in record.effects
+    states = {t.token_name: t.state for t in new_state.tokens}
+    assert states["offerB"] == "active" and states["sameActionB"] == "discharged"

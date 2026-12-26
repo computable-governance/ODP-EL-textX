@@ -307,13 +307,17 @@ def test_the_strict_guard_refuses_a_fill_that_discharges_nothing():
 
 # ── claim() and acts without fills ─────────────────────────────────────────
 
-def test_claim_of_a_burden_whose_action_fills_a_role_fills_at_the_claim():
+def test_claim_of_a_burden_whose_action_fills_a_role_fills_at_the_performance():
     spec = _spec(tokens='burden awardBurden { for_action: "award" state: claimable }')
     rt = Runtime.build_from_spec(spec)
     rt._state = grant_token(rt.current_state(), token_from_spec(spec, "awardBurden", "Buyer", 0))
     record = rt.claim("awardBurden", "Buyer")
     assert record.outcome == "ok", record.reason
-    assert "claimed burden 'awardBurden'" in record.effects
+    assert record.effects == ("claimed burden 'awardBurden'",)
+    assert _fills(rt.current_state(), "contractorRole") == []
+    record = rt.advance("award", "Buyer")
+    assert record.outcome == "ok", record.reason
+    assert record.discharged == ("awardBurden",)
     assert "filled role 'contractorRole' with 'SupplierA'" in record.effects
     assert _fills(rt.current_state(), "contractorRole") == ["SupplierA"]
 

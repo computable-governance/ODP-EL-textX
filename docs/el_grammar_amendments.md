@@ -13644,3 +13644,68 @@ tick.
 
 **Verification:** 8 more test cases than before. Full suite: 2554 passed, 2 skipped,
 1 deselected, 1 xfailed.
+
+## 2.6.0-2 (`claim()` takes the burden and performs nothing)
+
+**Type:** engine change; no grammar, validator, verifier or API change (one comment in
+`toolchain/el_kripke.py` is corrected). **Status:** confirmed.
+
+**Before.** `claim()` passed the burden's `for_action` to `advance()` with an accept fact,
+so claiming an offer performed the work: its effects, events, role fills and discharges.
+The burden itself stayed active, so the work had to be performed again to discharge it.
+The permits, embargoes and preconditions of the work could refuse a claim.
+
+**Now.**
+- A claim makes the token changes of `advance()`'s claim step and no other: the burden
+  goes from claimable to active, and its claimable siblings in an `any_discharged` group
+  lapse. Both use one function, `_claim_burdens()`.
+- The burden's action is performed by a later `advance()`, which discharges the burden.
+- The record is `ok`, with action name `claim:<token>` and the same effect lines as
+  before. The claimed burden's token event keeps the cause `action`; its `cause_ref` is
+  `claim:<token>`, where it was the action's name. The siblings' events are unchanged.
+- The claimant must be enrolled and fill a role that declares the action, with the same
+  blocked records as before.
+- Permits, embargoes and preconditions are not checked at the claim. They apply when the
+  work is performed.
+- The tick advances by one, as before, and the strict-mode freeze refuses a claim, as it
+  refuses a decline (2.6.0-1).
+- Unchanged: `KeyError` for an undeclared token, and a blocked record when the actor holds
+  no claimable copy.
+- Unchanged: `advance()` with an accept Evaluation, declared or passed in
+  `live_evaluations`, still claims the burden and performs the action in one act.
+
+This corrects the entries above (AM-114, 2.3.0-8, 2.4.0-3) where they describe `claim()`
+as going through `advance()`, filling a role, or being refused by an embargo or a permit.
+
+**Rationale.** Taking on an obligation and performing the obliged behaviour are different
+acts. §7.8.2 puts a role's constraints on the object that fulfils it, so the claimant must
+fill the role; the constraints on the behaviour itself apply when it is performed.
+
+**Consequences.**
+- A caller that relied on `claim()` to perform the action must now call `advance()` too.
+  No scenario in the repository did.
+- Before, a claim whose action discharged a burden passed the freeze as progress. It now
+  discharges nothing, so the freeze always refuses it.
+- Before, a burden whose action declares a violation could not be claimed, since
+  `advance()` refuses such an action. It can now be claimed; the declaration itself is
+  still made only through `declare_violation()`.
+- Before, a claim also claimed the actor's other claimable burdens with the same
+  `for_action` and a declared accept Evaluation. It now claims only the burden named.
+
+**Parity.** Row R33 added and row R25 corrected in `docs/ENGINE_VERIFIER_PARITY.md`. The
+static verifier's rule C1 already claims without performing, so the engine now agrees
+with it.
+
+**Files changed:** `toolchain/el_engine.py`, `toolchain/el_runtime.py`,
+`toolchain/el_kripke.py` (comment), `tests/test_runtime_claim_decline.py`,
+`tests/test_am114_role_enforcement.py`, `tests/test_refused_attempt_records.py`,
+`tests/test_role_fill_engine.py`, `tests/test_ledger_token_events.py`,
+`tests/test_procurement_tender_scenario.py` (docstring),
+`scenarios/procurement_tender/procurement_tender_scenario.el` (comment),
+`scenarios/procurement_tender/README.md`, `CHANGELOG.md`,
+`docs/DSL_TOOLCHAIN_REFERENCE.md`, `docs/ENGINE_VERIFIER_PARITY.md`,
+`docs/CONCEPTS_INDEX.md`, `docs/design_notes/DN_005_dynamic_claiming_gap.md`,
+`docs/el_grammar_amendments.md`, and the repository context file.
+
+**Verification:** 7 more test cases than before. Full suite: 2561 passed, 2 skipped,
+1 deselected, 1 xfailed.

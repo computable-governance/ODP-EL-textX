@@ -221,9 +221,9 @@ class ViolationRecord:
 class LiveEvaluation:
     """A runtime-synthesized Evaluation fact (DN_005 §3 Option C) —
     the live-path counterpart to a spec-declared Evaluation element.
-    Constructed fresh for each claim() call, scoped only to that call's
-    advance() invocation — not persisted across calls. decline() builds
-    none: it does not call advance().
+    A caller passes it to one advance() call, and it is scoped to that
+    call — not persisted across calls. claim() and decline() build none:
+    they do not call advance().
     Only result_code == "accept" folds into advance()'s
     accept_evaluations gating set; a "reject" fact has no gating
     effect, mirroring a spec-declared reject Evaluation's existing
@@ -1283,6 +1283,56 @@ def _owning_group_concluded(
     return False
 
 
+def _claim_burdens(spec, tokens: List[TokenInstance], claimed: List[str], actor_name: str,
+                   effects_log: List[str], causes: dict) -> List[TokenInstance]:
+    """The claim step, shared by advance() (Step 7a-claim) and claim():
+    actor_name's burdens named in `claimed` go 'claimable' -> 'active', and
+    their claimable siblings lapse. Returns the new token list; appends to
+    effects_log and notes the siblings' causes in `causes`.
+
+    Claiming makes a masked, pool-offered burden live; it does not complete
+    it. A later advance() call discharges it like any other active burden.
+
+    Sibling lapse mirrors the any_discharged sibling supersession in
+    _discharge(), but is triggered by a claim and marks 'lapsed', a
+    deliberately distinct state (DN_003 §5.3): a lapsed sibling made no
+    decision and was overtaken by a peer claiming first, unlike
+    'superseded' (the peer fulfilled the purpose by a discharge) or a
+    reject, which leaves the burden 'claimable' for the rest of the pool."""
+    tokens = [
+        _transition(t, "active")
+        if t.token_name in claimed and t.holder == actor_name
+        else t
+        for t in tokens
+    ]
+    for name in claimed:
+        effects_log.append(f"claimed burden '{name}'")
+    if not claimed:
+        return tokens
+
+    group_index = _build_group_index(spec)
+    any_discharged_groups = _build_any_discharged_groups(spec)
+    for claimed_name in claimed:
+        for group_name, members in group_index.items():
+            if group_name not in any_discharged_groups:
+                continue
+            if claimed_name not in members:
+                continue
+            for sibling_name in members:
+                if sibling_name == claimed_name:
+                    continue
+                for i, t in enumerate(tokens):
+                    if t.token_name == sibling_name and t.state == "claimable":
+                        tokens[i] = _transition(t, "lapsed")
+                        causes[_instance_key(t)] = ("sibling", claimed_name)
+                        effects_log.append(
+                            f"lapsed burden '{sibling_name}' held by "
+                            f"'{t.holder}' (sibling '{claimed_name}' "
+                            f"claimed, group '{group_name}')"
+                        )
+    return tokens
+
+
 # ── Core engine function ──────────────────────────────────────────────────────
 
 def advance(
@@ -1310,15 +1360,15 @@ def advance(
     live_evaluations : runtime-synthesized accept/reject facts (DN_005 §3
                   Option C) folded into the same accept_evaluations gating
                   set spec-declared Evaluation elements already build
-                  below. claim() passes an accept fact; decline() does not
-                  call advance().
+                  below, for a caller that claims by performing the action.
+                  claim() and decline() do not call advance().
     record_refused_attempts : 2.3.0-8, keyword only, off by default. When
                   set, a refusal at Step 5 (an active embargo the actor
                   holds covers the action) or Step 6 (a required permit not
                   held) is also recorded as a ViolationRecord with source
                   'refused_attempt' (_refused_attempt()). Runtime.advance()
                   sets it; a dry run or any other hypothetical call leaves
-                  it off and records nothing. claim() never sets it.
+                  it off and records nothing.
 
     Role fills (2.4.0-3): an action's `effect fill R with X` lines are
     checked at Step 6b, after the permit check, against the current state
@@ -1328,8 +1378,8 @@ def advance(
     through join_role(): X is enrolled in R and R's on_join tokens are
     granted in their declared state at this tick (token event cause
     'on_join', cause_ref R). Step 7b's create and transfer, and Step 7c's
-    triggered activation, see the new fillers. claim() runs the burden's
-    for_action through advance(), so a claim fills too.
+    triggered activation, see the new fillers. claim() does not run the
+    burden's for_action, so a claim fills no role.
 
     Returns
     -------
@@ -1505,50 +1555,9 @@ def advance(
     # AM-57 any_discharged sibling supersession (_discharge()).
     tokens, discharged_names = _discharge(spec, tokens, discharge_keys, effects_log, causes)
 
-    # 7a-claim — AM-62 (see DN_003): CLAIM transitions
-    # ('claimable' -> 'active'). Distinct from discharge above — claiming
-    # makes a masked, pool-offered burden live; it does not complete it. A
-    # later advance() call on the now-'active' token discharges it via the
-    # existing 7a logic above, exactly like any other active burden.
-    tokens = [
-        _transition(t, "active")
-        if t.token_name in claimable_now and t.holder == actor_name
-        else t
-        for t in tokens
-    ]
-    for name in claimable_now:
-        effects_log.append(f"claimed burden '{name}'")
-
-    # 7a-claim-cont — AM-62: sibling LAPSE, mirroring the
-    # any_discharged sibling-supersession pattern above, but triggered by
-    # CLAIM rather than DISCHARGE and marking 'lapsed' rather than
-    # 'superseded' — a deliberately distinct state (DN_003 §5.3): a lapsed
-    # sibling made no decision and was overtaken by a peer claiming first,
-    # unlike 'superseded' (peer's purpose fulfilled by a DISCHARGE) or a
-    # genuine reject (an accept/reject Evaluation existing with
-    # result_code='reject', which is a no-op here by design — the burden
-    # stays 'claimable', still available to the rest of the pool).
-    if claimable_now:
-        group_index = _build_group_index(spec)
-        any_discharged_groups = _build_any_discharged_groups(spec)
-        for claimed_name in claimable_now:
-            for group_name, members in group_index.items():
-                if group_name not in any_discharged_groups:
-                    continue
-                if claimed_name not in members:
-                    continue
-                for sibling_name in members:
-                    if sibling_name == claimed_name:
-                        continue
-                    for i, t in enumerate(tokens):
-                        if t.token_name == sibling_name and t.state == "claimable":
-                            tokens[i] = _transition(t, "lapsed")
-                            causes[_instance_key(t)] = ("sibling", claimed_name)
-                            effects_log.append(
-                                f"lapsed burden '{sibling_name}' held by "
-                                f"'{t.holder}' (sibling '{claimed_name}' "
-                                f"claimed, group '{group_name}')"
-                            )
+    # 7a-claim — AM-62 (see DN_003): CLAIM transitions and sibling lapse,
+    # shared with claim().
+    tokens = _claim_burdens(spec, tokens, claimable_now, actor_name, effects_log, causes)
 
     # 7b — Grammar DeonticEffect operations
     if grammar_action:
@@ -3240,13 +3249,27 @@ def claim(
     state: WorldState, spec, token_name: str, actor_name: str,
 ) -> Tuple[WorldState, TransitionRecord]:
     """
-    DN_005 §3 Option C: dynamically claim a CLAIMABLE burden token
-    via a direct method call — the caller does not need to know or
-    supply the underlying Action name (tok.for_action is looked up
-    internally). Synthesizes one live accept Evaluation fact scoped
-    to this call and invokes the SAME advance()/7a-claim transition
-    logic the spec-declared path already uses — no duplicate gating
-    logic, no state manipulation of its own.
+    DN_005 §3 Option C: actor_name takes a claimable burden, and performs
+    nothing. The token changes are those of advance()'s claim step, by the
+    same code (_claim_burdens()): the burden becomes active and its
+    claimable siblings in an any_discharged group lapse. The burden's
+    for_action is not run, so no effect, event, role fill or discharge
+    happens; the actor performs it later through advance(), which then
+    discharges the burden. The specification need not declare an accept
+    Evaluation: the call is the acceptance.
+
+    The record is 'ok', with action_name "claim:<token_name>", which is
+    also the cause_ref (cause 'action') of the claimed burden's token
+    event. The tick advances by one, as for every applied act.
+
+    Refused with a blocked record that carries for_action as its
+    action_name:
+    - when actor_name is not enrolled, or fills no role declaring
+      for_action: a duty is taken only by an actor that may perform it;
+    - while an enrolled holder has an active strict burden, as decline()
+      and advance_clock() are: time may not pass then.
+    The permits, embargoes and preconditions of for_action are not
+    checked here; they apply when the work is performed.
 
     Raises KeyError if token_name is not declared as a DeonticToken
     in spec.elements (spec-level error, mirrors discharge_burden()).
@@ -3277,10 +3300,40 @@ def claim(
             tick,
         )
 
-    fact = LiveEvaluation(token_name=token_name, actor_name=actor_name,
-                           result_code="accept", tick=tick)
-    return advance(state, tok.for_action, spec, actor_name,
-                    live_evaluations=[fact])
+    if actor_name not in {a.actor_name for a in state.actors}:
+        return _blocked(state, actor_name, tok.for_action,
+                        f"actor '{actor_name}' is not enrolled", tick)
+    role_reason = _role_refusal(spec, state, actor_name, tok.for_action)
+    if role_reason:
+        return _blocked(state, actor_name, tok.for_action, role_reason, tick)
+
+    blocking = _strict_actionable_burdens(state)
+    if blocking:
+        reason = _strict_block_reason(blocking, "before this action can proceed")
+        return _blocked(state, actor_name, tok.for_action, reason, tick)
+
+    effects_log: List[str] = []
+    causes: dict = {}
+    # One entry per claimable copy, as advance() builds its list.
+    claimed = [t.token_name for t in state.tokens
+               if t.token_name == token_name and t.holder == actor_name
+               and t.kind == "burden" and t.state == "claimable"]
+    tokens = _claim_burdens(spec, list(state.tokens), claimed, actor_name,
+                            effects_log, causes)
+    new_state = state.with_tokens(tokens).with_tick(tick + 1)
+    label = f"claim:{token_name}"
+    record = TransitionRecord(
+        tick=tick,
+        actor_name=actor_name,
+        action_name=label,
+        outcome="ok",
+        discharged=(),
+        effects=tuple(effects_log),
+        violations=(),
+        token_events=_token_events(state.tokens, new_state.tokens, tick, actor_name,
+                                   "action", label, causes),
+    )
+    return new_state, record
 
 
 def decline(

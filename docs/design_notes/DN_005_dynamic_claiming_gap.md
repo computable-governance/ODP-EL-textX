@@ -8,6 +8,11 @@ the note's original state when written; see the two "Addendum"
 sections further down for the full implementation history and the
 `$claim`-framing correction.
 
+**Later change (2.6.0-1, 2.6.0-2):** neither method calls `advance()` or
+builds an Evaluation fact any more, as §3 proposed. `claim()` makes the
+claim step's token changes, by code shared with `advance()`, and `decline()`
+only records the decline. Neither performs the burden's action.
+
 *Design note — not implemented, no code changes proposed here. Surfaces a
 real limitation found while live-testing AM-60–63 against the running API
 (this session), and lays out options for resolving it. This is a

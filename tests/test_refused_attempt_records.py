@@ -223,13 +223,16 @@ def test_an_undeclared_action_needs_no_permit_and_records_nothing():
     assert rt.current_state().violation_records == ()
 
 
-def test_a_refused_claim_records_nothing():
+def test_a_claim_under_an_embargo_is_ok_and_the_performance_is_the_recorded_attempt():
     rt = _runtime(("takeB", "Ag"), ("stopE", "Ag"), ("useP", "Ag"),
                   states={"takeB": "claimable"})
     record = rt.claim("takeB", "Ag")
-    assert (record.outcome, record.reason) == ("blocked", _EMBARGO)
-    assert record.violation_records == () and record.effects == ()
+    assert (record.outcome, record.reason) == ("ok", None)
+    assert record.violation_records == () and record.effects == ("claimed burden 'takeB'",)
     assert rt.current_state().violation_records == ()
+    record = rt.advance("use", "Ag")
+    assert (record.outcome, record.reason) == ("blocked", _EMBARGO)
+    assert [r.rule for r in rt.current_state().violation_records] == ["stopE"]
 
 
 def test_a_decline_under_an_embargo_is_ok_and_records_no_violation():

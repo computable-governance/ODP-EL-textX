@@ -589,7 +589,7 @@ def test_claimed_sibling_lapses_the_other_pool_member():
     record = rt.claim("providerAClaimBurden", "DiagnosticProviderA")
     assert _events(record) == [
         ("active", "providerAClaimBurden", "DiagnosticProviderA", "claimable", "active",
-         "DiagnosticProviderA", "action", "claimReferralA"),
+         "DiagnosticProviderA", "action", "claim:providerAClaimBurden"),
         ("lapsed", "providerBClaimBurden", "DiagnosticProviderB", "claimable", "lapsed",
          "DiagnosticProviderA", "sibling", "providerAClaimBurden"),
     ]

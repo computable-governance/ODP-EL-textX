@@ -4,8 +4,8 @@ role declaring it (§7.8.2).
 
 Engine: advance() Step 2 refuses an actor that fills none of the roles
 declaring the action (an actor enrolled without a role fills none); an
-undeclared action has no role to check. claim() goes through advance(), so
-the rule applies to it; decline() performs nothing, so it does not.
+undeclared action has no role to check. claim() makes the same check of
+the claimant; decline() performs nothing and does not.
 Verifier: both builders restrict each action's performers to role fillers,
 from a fixed actor -> roles map (hybrid: state.actors; static: the spec's
 `fills` statements, unrestricted for a spec with none — transitional).

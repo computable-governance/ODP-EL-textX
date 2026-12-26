@@ -3025,7 +3025,8 @@ def build_kripke_model(model: Any, horizon: int = 10,
                 continue
             if current_actors.get(desc.holder) != ActorStatus.ACTIVE:
                 continue
-            # AM-114: claiming performs for_action (el_engine.claim()).
+            # AM-114: a claimant must be able to perform for_action, as in
+            # el_engine.claim(); the claim itself does not perform it.
             if not may_perform(desc.holder, desc.for_action):
                 continue
 
