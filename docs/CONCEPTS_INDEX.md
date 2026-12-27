@@ -6165,6 +6165,13 @@ claimable or lapsed copy; the hybrid model still offers that discharge. It
 reads `lapsed` and `superseded` as `PENDING` too (parity rows R34 and R35),
 which a fix here should also consider. This finding stays open.
 
+**Note (2026-12-27, 2.6.0-7 and 2.6.0-8):** the status route now withholds
+the wrong `true` answers that follow from this reading: on an offered,
+superseded or lapsed burden, and on a burden beside a strict one in such a
+state (parity rows R37 and R38). The model itself is unchanged, so the
+witness route, the objective routes, the recommended action and direct
+calls to the verifier still have them.
+
 **Related mapping note (deliberate, not a defect):** an engine `pending`
 burden without `triggered_by` (masked while delegated, §7.8.7 — e.g.
 ereferral's `acknowledgementBurden`, `examinationBurden`,
@@ -6185,6 +6192,41 @@ siblings. AM-99b added P6a to hybrid T1 but not P6b. Neither builder's
 T6 has P6b; that is safe today, because no gated burden is an
 `any_discharged` member (checked across every scenario, 2026-09-25).
 Not scheduled.
+
+**Note (2026-12-27, 2.6.0-7):** the status route now withholds
+`compelled: true` for a member of such a group while another member is
+still open (parity row R37). The builder is unchanged.
+
+## A strict pending burden is read as in force — OPEN FINDING (2026-12-27)
+
+**OPEN FINDING** — found while testing 2.6.0-7. A strict burden declared
+`state: pending` with no `triggered_by` starts `PENDING` in both builders,
+which is the model's word for in force. The engine discharges only an active
+burden, and only an active strict one stops its clock. Two answers of the
+status route are therefore wrong, in both modes:
+
+- the pending burden itself is `compelled: true`, while its holder's act
+  discharges nothing;
+- an eventual burden beside it can be `compelled: true`, while in the engine
+  time passes and it is violated. Seen when the pending burden's action needs
+  a permit nobody holds.
+
+The first is right only if something activates the burden in time. The
+mapping itself was chosen on purpose for burdens masked while delegated (see
+the note under "Hybrid mode has no C1"), so the change needs its own decision.
+Withholding both answers, as 2.6.0-7 does for a strict offer, would be small.
+Not scheduled.
+
+## A burden with two origins and two holders — OPEN FINDING (2026-12-27)
+
+**OPEN FINDING** — found while testing 2.6.0-6. A Commitment by one party and
+a violation response that obligates another can create the same burden. The
+engine then holds one copy for each party; the static model has one
+descriptor, and the response's party is its holder. In the probe the
+committed party may not perform the action and the response's party may, and
+`mode=spec` answers `compelled: true`, which is wrong for the committed copy.
+2.6.0-6 withholds the answers only when a Delegation passes the burden on. The
+validator does not flag the shape. Not scheduled.
 
 ## `grant_token()` does not check enrolment — OPEN FINDING (2026-09-26)
 
@@ -7706,6 +7748,11 @@ specification has such a burden today. Not scheduled; belongs to the UI reposito
 **Update (2.5.0-2).** The second withholding, for a permit a response suspends or
 expires, does not reach `POST /verify` either; no published specification has such
 a burden.
+
+**Update (2.6.0-6 to 2.6.0-8).** Nor do the five withholdings added there (parity rows
+R36 to R38). One of them does apply to a published specification: in
+`erequesting_claiming`, a provider's lapsed burden is no longer `detectable: true` on
+the status route.
 
 ---
 

@@ -13815,3 +13815,106 @@ lapsed burden as pending, which is older than this entry and is not changed here
 
 **Verification:** 14 new test cases. Full suite with 2.6.0-4 and the e-commerce reference
 scenario: 2662 passed, 1 skipped, 1 deselected, 1 xfailed.
+
+## 2.6.0-6 (a violation response's duty stays with the party it obligates)
+
+**Type:** verifier input fix and a new withheld answer on the status route; no grammar,
+validator or engine rule change. **Status:** confirmed.
+
+**Before.** When a violation response fires, the engine grants the burden it creates to the
+party it obligates and reads no Delegation. `_build_obligation_descriptors()`, which gives
+the static verifier its holders, followed a Delegation of that burden. If only the delegate
+may perform the action, nobody can discharge the burden in the engine, while the status
+route named the delegate as holder and answered `compelled: true`.
+
+**Now.**
+- The descriptor of a burden that a response creates names the obligated party and follows
+  no Delegation. The status route then answers `false` where nobody can discharge the
+  burden, and `true` where the obligated party can.
+- If a Commitment creates the same burden, there are two copies with different holders and
+  the model has one. The status route answers `compelled: null` and `detectable: null`,
+  status "second duty a violation response creates: not modelled", in both modes. The same
+  holds when the other origin is an Authorization, an object's `holds` or an `on_join`. The
+  rule reads the specification only.
+
+**Consequences.** For such a specification `holder` and `chain` on the status route change
+from the delegate to the obligated party, and the planner and the witness route, which use
+the same descriptors, change with them. No published specification has this shape.
+
+**Not done.** The engine still does not pass a response's burden on to a delegate. Two
+origins with different parties and no Delegation still give a wrong answer (open finding "A
+burden with two origins and two holders" in `docs/CONCEPTS_INDEX.md`).
+
+**Parity.** Row R36 added to `docs/ENGINE_VERIFIER_PARITY.md`.
+
+**Files changed:** see 2.6.0-8.
+
+**Verification:** 13 new test cases in `tests/test_status_response_delegation.py`. Full
+suite: see 2.6.0-8.
+
+## 2.6.0-7 (three wrong `compelled: true` answers are withheld)
+
+**Type:** status route change; no grammar, validator, engine or verifier change.
+**Status:** confirmed.
+
+**Before.** The status route answered `compelled: true` in three cases where the burden
+need not be discharged:
+- a strict burden that is only on offer, though nobody has to claim it;
+- a burden beside a strict one that is on offer. The model reads the offer as in force and
+  stops time for it. In the engine time passes, and the burden beside it is violated;
+- a member of an `any_discharged` group. When another member is discharged first, this one
+  is superseded and never discharged.
+
+**Now.** When the computed answer is true and one of these applies, the route answers
+`compelled: null` with one of these texts:
+- "claim of the burden: not modelled";
+- "time passing beside a strict duty not in force: not modelled", also for a strict burden
+  that is superseded or lapsed;
+- "alternative duty done first: not modelled".
+
+A computed `false` stays, `detectable` and the paths stay as computed, and a burden already
+discharged keeps its answer. A strict burden that is itself active keeps `true` beside such
+an offer, because it stops the engine's clock too. A group member keeps `true` once no other
+member is active, pending or claimable, for example after its holder has claimed it.
+
+**Consequences.** A caller must handle `null`, which the route already returned in other
+cases. The rule is cautious, so some right answers are withheld as well. Code that calls the
+verifier directly still gets the computed answer.
+
+**Parity.** Row R37 added to `docs/ENGINE_VERIFIER_PARITY.md`.
+
+**Files changed:** see 2.6.0-8.
+
+**Verification:** 16 of the 22 new test cases in `tests/test_status_withheld_true.py`. Full
+suite: see 2.6.0-8.
+
+## 2.6.0-8 (no answer that a superseded or lapsed duty can be done)
+
+**Type:** status route change; no grammar, validator, engine or verifier change.
+**Status:** confirmed.
+
+**Before.** The hybrid model reads a superseded or lapsed burden as pending. The status
+route therefore answered `detectable: true` for a burden no action can discharge, and
+`compelled: true` if it was strict. It happens in a shipped scenario: in
+`erequesting_claiming`, after provider A claims, provider B's lapsed burden was
+`detectable: true`.
+
+**Now.** For such a burden, a `compelled` or `detectable` computed as true is `null`, status
+"superseded or lapsed duty: not modelled", with no witness path. A computed `false` is right
+and stays. A burden recorded as discharged keeps its answers.
+
+**Not done.** The model is unchanged, so the counterexample of a `false`, the witness route,
+the objective routes and the recommended action still treat the burden as pending (open
+finding "Hybrid mode has no C1" in `docs/CONCEPTS_INDEX.md`).
+
+**Parity.** Row R38 added to `docs/ENGINE_VERIFIER_PARITY.md`.
+
+**Files changed (2.6.0-6 to 2.6.0-8):** `toolchain/el_engine.py`, `toolchain/el_api.py`,
+`tests/test_status_response_delegation.py` (new), `tests/test_status_withheld_true.py`
+(new), `tests/test_strict_precondition_guard.py` (one test now sets up its own runtime; it
+used the one an earlier test had left), `docs/DSL_TOOLCHAIN_REFERENCE.md`,
+`docs/ENGINE_VERIFIER_PARITY.md`, `docs/CONCEPTS_INDEX.md`,
+`docs/el_grammar_amendments.md`, and the repository context file.
+
+**Verification:** 6 new test cases. Full suite: 2697 passed, 1 skipped, 1 deselected,
+1 xfailed, in normal order and in six groups.

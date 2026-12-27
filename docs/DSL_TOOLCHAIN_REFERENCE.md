@@ -767,7 +767,8 @@ R18). The toolchain withholds its claims about them:
 The status route also answers `compelled: null` for a strict burden gated
 on a permit with a time limit, or on a permit a violation response
 suspends or expires; see "Permit time limits (2.5.0)" and "Violation
-responses that suspend or expire a permit (2.5.0)".
+responses that suspend or expire a permit (2.5.0)". Every case is listed in
+"When the status route gives no answer".
 
 Other routes are unaffected: the objective score and reachability read
 satisfaction groups, which never contain a standing duty; available
@@ -2277,6 +2278,29 @@ print(km.render_recommended_path())
 ```bash
 python el_kripke.py    # runs synthetic consent scenario (§C.2 only)
 ```
+
+### When the status route gives no answer
+
+`GET /obligations/{token_name}/status` answers `null` where the model cannot
+support the answer it computes, and says why in `status`. A caller must
+treat `null` as "not known", not as `false`.
+
+| `status` | When | `compelled` | `detectable` |
+|---|---|---|---|
+| `standing duty: not modelled` | A standing duty | null | null |
+| `permit time limit: not modelled` | A strict burden whose discharge needs a permit with a time limit | null | as computed |
+| `permit suspension or expiry by a response: not modelled` | A strict burden whose discharge needs a permit a response suspends or expires | null | as computed |
+| `second duty a violation response creates: not modelled` (2.7.0) | A response creates the burden, something else gives it to somebody too, and a Delegation passes it on: two copies with different holders | null | null |
+| `superseded or lapsed duty: not modelled` (2.7.0) | A superseded or lapsed burden, `mode=hybrid` | null if computed true | null if computed true |
+| `claim of the burden: not modelled` (2.7.0) | A burden only on offer: nobody has to claim it | null if computed true | as computed |
+| `time passing beside a strict duty not in force: not modelled` (2.7.0) | A burden beside a strict one that is on offer, superseded or lapsed | null if computed true | as computed |
+| `alternative duty done first: not modelled` (2.7.0) | A member of an `any_discharged` group with another member still open | null if computed true | as computed |
+
+In the last four cases a computed `false` is right and stays, and a burden
+already discharged keeps its answers. `witness_path` is absent when
+`detectable` is null. The other routes and direct calls to the verifier do
+not withhold anything for these cases. Parity rows R36 to R38 give the
+reasons and what is not covered.
 
 ---
 

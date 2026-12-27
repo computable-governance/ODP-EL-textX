@@ -5,10 +5,70 @@ All _notable_ changes to this project will be documented in this file.
 The format is based on _[Keep a Changelog][keepachangelog]_, and this project
 adheres to _[Semantic Versioning][semver]_.
 
-## [Unreleased]
+## [2.7.0] - 2026-12-27
+
+This release adds a second reference scenario and fixes records and status
+answers that were wrong without saying so. It includes the amendment entries
+numbered 2.6.0-N in
+[docs/el_grammar_amendments.md](docs/el_grammar_amendments.md). The grammar and
+the validator are unchanged.
+
+### What a caller must change
+
+- **After `claim()`, call `advance()` to perform the work.** `claim()` only
+  takes the burden.
+- **Do not use `decline()` to perform anything.** It only records the decline.
+- **Call `claim()` before `discharge_burden()` on an offered burden.** Work on a
+  burden nobody has taken is now refused (`blocked`).
+- **Accept a new FHIR answer.** `POST /fhir/procedure-events` and
+  `POST /fhir/medication-dispense-events` can return
+  `action_taken: "blocked"`, with the reason in the message.
+- **Handle `null` in more cases on `GET /obligations/{token_name}/status`**, for
+  `compelled` and now also for `detectable`. `null` means "not known", and
+  `status` says why.
+- **Do not rely on `effect transfer` to move a finished burden.** It stays with
+  its holder.
+
+### Added
+
+- The e-commerce scenario
+  (`scenarios/ecommerce/ecommerce_scenario.el`), rewritten as a second reference
+  scenario, and not a clinical one. A customer firm's system orders under a
+  revocable authority, a seller delivers, and the firm, not its system, owes the
+  payment. The earlier file did not parse. The new one parses with no errors and
+  7 accepted warnings, and has engine, API and verifier tests. What runs, what is
+  only specified and what is verified is set out in
+  [scenarios/README.md](scenarios/README.md).
+- "When the status route gives no answer" in
+  [docs/DSL_TOOLCHAIN_REFERENCE.md](docs/DSL_TOOLCHAIN_REFERENCE.md): every case,
+  with its status text.
 
 ### Fixed
 
+- `discharge_burden()` records work only on a burden somebody has taken. Before,
+  an offer nobody had claimed, or one that had lapsed, was recorded as done by
+  its holder, and with several holders one call marked all of them. Claimable and
+  lapsed copies are now left alone, the record names the holder whose copy was
+  discharged, and a call with no other copy is refused with a reason and no tick.
+- The FHIR Procedure and MedicationDispense handlers report a refusal by the
+  engine as `blocked`. Before, they reported it as `already_discharged`.
+- `effect transfer` leaves a discharged, superseded, violated or lapsed burden
+  with its holder, and the record says so. Before, a violated burden moved and
+  its violation response fired again, against the receiver. The act itself still
+  succeeds; permits and embargoes move as before.
+- The status route names the right holder for a burden that a violation response
+  creates and that is delegated. The engine gives the burden to the obligated
+  party and does not follow the delegation; the verifier did, and could answer
+  `compelled: true` for a burden nobody could discharge. If a commitment or
+  another origin gives the burden to somebody too, both answers are `null`.
+- The status route no longer answers `compelled: true` for a burden that is only
+  on offer, for one beside a strict burden that is on offer, superseded or
+  lapsed, or for a member of an `any_discharged` group while another member is
+  still open. The answer is `null`.
+- The status route no longer says that a superseded or lapsed burden can or will
+  be discharged. An answer computed as true is `null`. In the
+  `erequesting_claiming` scenario this changes `detectable` for the provider who
+  did not claim.
 - `decline()` records a decline and performs nothing. Before, it ran the
   burden's action, so declining an offer carried out the work: its effects,
   events, role fills and discharges. A decline now changes no token, checks no
@@ -29,6 +89,16 @@ adheres to _[Semantic Versioning][semver]_.
   the same burden held by the same actor became active too, whatever its state,
   so a discharged copy was revived. This applies to `claim()` and to
   `advance()` with an accept Evaluation.
+
+### Known limits
+
+- Only the status route withholds these answers. The witness route, the
+  recommended action and direct calls to the verifier use the model as it is.
+- Two wrong `compelled: true` answers remain, recorded as open findings in
+  [docs/CONCEPTS_INDEX.md](docs/CONCEPTS_INDEX.md): for a strict burden declared
+  `pending` with no trigger, or a burden beside one; and for a burden that a
+  commitment and a violation response give to two different parties with no
+  delegation.
 
 ## [2.6.0] - 2026-12-14
 
@@ -723,6 +793,7 @@ notes) is [docs/el_grammar_amendments.md](docs/el_grammar_amendments.md).
   scope, and the `domain_scope` field on an Authorization is not checked.
 
 
+[2.7.0]: https://github.com/computable-governance/ODP-EL-textX/releases/tag/v2.7.0
 [2.6.0]: https://github.com/computable-governance/ODP-EL-textX/releases/tag/v2.6.0
 [2.5.1]: https://github.com/computable-governance/ODP-EL-textX/releases/tag/v2.5.1
 [2.5.0]: https://github.com/computable-governance/ODP-EL-textX/releases/tag/v2.5.0

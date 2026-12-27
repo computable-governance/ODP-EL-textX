@@ -302,7 +302,12 @@ the claim step changes only copies in state `claimable`. Then 2.6.0-4:
 `discharge_burden()` leaves claimable and lapsed copies alone and is refused
 when there is no other copy; the FHIR Procedure and MedicationDispense
 handlers answer `blocked`. Then 2.6.0-5: `effect transfer` leaves a finished
-burden with its holder.
+burden with its holder. Then 2.6.0-6: the descriptor of a burden a violation
+response creates follows no Delegation; with another origin too, the status
+route withholds both answers. Then 2.6.0-7: the status route withholds
+`compelled: true` for an offer, beside a strict burden not in force, and with
+an open alternative. Then 2.6.0-8: it withholds a true answer on a superseded
+or lapsed burden. All of 2.6.0-N is in release 2.7.0.
 
 ### 5.7 Role fulfilment (AM-114)
 `obj fills role` in a Community or Federation body (§7.8.2; the AM-40
@@ -532,9 +537,9 @@ PolicyEnvelope is checked by the validator only (`envelope-membership`,
   one `[W-strict-precondition]`.
 - **Engine and verifier parity.** `docs/ENGINE_VERIFIER_PARITY.md` sets
   each engine rule beside the Kripke rule that models it. It is partial:
-  it has rows R1 to R35 (R1 to R18: deadlines,
+  it has rows R1 to R38 (R1 to R18: deadlines,
   the clock, policy values, preconditions, standing duties; R19:
-  policy-fed deadlines; R20 to R35: later changes, listed in its header).
+  policy-fed deadlines; R20 to R38: later changes, listed in its header).
 
 **2.2.0 additions** (entries 2.2.0-1 to 2.2.0-13 in
 `docs/el_grammar_amendments.md`; full text in the same sections of

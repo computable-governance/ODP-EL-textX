@@ -2647,11 +2647,14 @@ def _build_obligation_descriptors(model: Any) -> Dict[str, ObligationDescriptor]
 
     descriptors: Dict[str, ObligationDescriptor] = {}
 
-    def _add_descriptor(burden_name: Optional[str], actor_name: Optional[str], obl_text: str) -> None:
+    def _add_descriptor(burden_name: Optional[str], actor_name: Optional[str], obl_text: str,
+                        follow: bool = True) -> None:
         """Shared tail logic for every root construct that creates a burden.
         AM-86: extracted from the Commitment-only loop this function used to
         be, so ViolationResponse and Authorization can feed the same chain-
-        walking / descriptor-construction logic without duplicating it."""
+        walking / descriptor-construction logic without duplicating it.
+        2.6.0-6: with follow=False no Delegation is followed, and actor_name
+        is the holder."""
         if not burden_name or not actor_name:
             return
         burden = burdens.get(burden_name)
@@ -2659,7 +2662,8 @@ def _build_obligation_descriptors(model: Any) -> Dict[str, ObligationDescriptor]
             return
 
         deadline_str        = deadline_text(burden)   # 2.2.0-7
-        chain, sda, rev     = walk_chain(actor_name, obl_text, burden_name)
+        chain, sda, rev     = (walk_chain(actor_name, obl_text, burden_name) if follow
+                               else ([actor_name], False, False))
         holder              = chain[-1]
 
         # P6: extract event wiring from the burden token
@@ -2721,7 +2725,13 @@ def _build_obligation_descriptors(model: Any) -> Dict[str, ObligationDescriptor]
         if burden_role:
             actor_name = next((a for a, r in role_fillers(model) if r == burden_role), None)
         obl_text   = getattr(vr, "description", None) or burden_name
-        _add_descriptor(burden_name, actor_name, obl_text)
+        # 2.6.0-6: fire_violation_responses() grants the burden to this party
+        # and reads no Delegation, so none is followed. With a Commitment for
+        # the same burden there are two copies and one descriptor: that one
+        # still follows the Commitment's delegation, and the status route
+        # withholds its answers (el_api._response_second_duty()).
+        _add_descriptor(burden_name, actor_name, obl_text,
+                        follow=_commitment_root_for_token(model, burden_name) is not None)
 
     # Root 3: Authorization.auth_burden (§6.6.4, §7.10.2, §7.8.8.4) — AM-86.
     # Grammar keyword is 'creates_burden_on_authority'; parsed attribute name

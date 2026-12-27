@@ -23,7 +23,7 @@ import dataclasses
 import sys
 from pathlib import Path
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -45,7 +45,9 @@ from el_engine import discharging_actions, precondition_text  # 2.1.0-14
 from el_engine import _standing_names  # 2.1.0-20
 from el_engine import _permit_usable  # 2.5.0-1
 from el_engine import deadline_text, _has_date_shape, _has_deadline_magnitude, _spec_token  # 2.5.0-1
+from el_engine import _build_any_discharged_groups, _build_obligation_descriptors  # 2.6.0-6, 2.6.0-7
 from el_kripke import (
+    ObligationState,
     build_kripke_from_runtime,
     build_kripke_model,
     extract_witness_path,
@@ -490,7 +492,7 @@ app = FastAPI(
         "Read-only coordination query endpoints for agents operating under "
         "ODP Enterprise Language governance (ISO/IEC 15414:2015)."
     ),
-    version="2.6.0",
+    version="2.7.0",
 )
 
 app.add_middleware(
@@ -542,6 +544,8 @@ class ObligationStatusResponse(BaseModel):
     # 2.5.0-1: null for a strict burden any of whose discharging actions needs
     # a permit with a duration or date limit (the model has no permit time, R28).
     # 2.5.0-2: null for one whose permit a violation response suspends or expires (R31).
+    # 2.6.0-6 to 2.6.0-8: null in the cases of _reported_answers() (R36 to R38);
+    # `detectable` can be null there too.
     compelled: Optional[bool]     # AF satisfied — architecturally guaranteed
     detectable: Optional[bool]    # EF satisfied — possible on at least one path
     # AM-104: which property `compelled` reports — "AF" from w0, or
@@ -552,8 +556,10 @@ class ObligationStatusResponse(BaseModel):
     # resolved within horizon" (bounded response, and since AM-107 AF too:
     # the answer depends on what happens after the horizon). Never set
     # when compelled is True. When compelled is null: "standing duty: not
-    # modelled" (2.1.0-20), "permit time limit: not modelled" (2.5.0-1) or
-    # "permit suspension or expiry by a response: not modelled" (2.5.0-2).
+    # modelled" (2.1.0-20), "permit time limit: not modelled" (2.5.0-1),
+    # "permit suspension or expiry by a response: not modelled" (2.5.0-2) or
+    # one of the five *_NOT_MODELLED texts of 2.6.0-6 to 2.6.0-8. The one for a
+    # superseded or lapsed burden is also set when only `detectable` is null.
     status: Optional[str] = None
     horizon: int                  # AM-104: steps explored beyond the anchored world
     # AM-110: deadline scale factor k the model was built with (1 = unscaled;
@@ -1014,7 +1020,20 @@ def get_objective_reachable(community_name: str) -> ObjectiveReachableResponse:
         "or expires, in both modes and whether or not the response has fired, "
         "'compelled' is null and 'status' is 'permit suspension or expiry by "
         "a response: not modelled': the verifier does not read these clauses. "
-        "A permit named only in revokes is not covered."
+        "A permit named only in revokes is not covered. 2.7.0: five further "
+        "cases, each with its own 'status'. Both answers are null for a burden "
+        "that a violation response creates, that has another origin and that a "
+        "delegation passes on ('second duty a violation response creates: not "
+        "modelled'). A computed true is null, for either answer, on a "
+        "superseded or lapsed burden in hybrid mode ('superseded or lapsed "
+        "duty: not modelled'). A computed 'compelled' true is null for a "
+        "burden only on offer ('claim of the burden: not modelled'), beside a "
+        "strict burden on offer, superseded or lapsed ('time passing beside a "
+        "strict duty not in force: not modelled'), and for a member of an "
+        "any_discharged group with another member still open ('alternative "
+        "duty done first: not modelled'). In these last four a computed false "
+        "stays, and a burden already discharged keeps its answers. "
+        "'witness_path' is absent when 'detectable' is null."
     ),
 )
 def get_obligation_status(
@@ -1087,16 +1106,20 @@ def get_obligation_status(
 
     # 2.5.0-1: the model has no permit time (parity row R28), so `compelled`
     # is withheld for such a burden. 2.5.0-2: likewise for a permit a violation
-    # response suspends or expires (parity row R31). Everything else stays as
-    # computed.
-    withheld = _compelled_withheld(source_spec, token_name)
+    # response suspends or expires (parity row R31). 2.6.0-6 to 2.6.0-8: further
+    # cases, two of which withhold `detectable` too (R36 to R38). Everything
+    # else stays as computed.
+    compelled, detectable, withheld = _reported_answers(
+        source_spec, km, token_name,
+        _runtime.current_state().tokens if mode == "hybrid" else None,
+        af_verdict.satisfied, ef_verdict.satisfied)
     return ObligationStatusResponse(
         token_name=token_name,
         holder=af_verdict.holder,
         chain=af_verdict.chain,
         obligation_text=af_verdict.obligation_text,
-        compelled=None if withheld else af_verdict.satisfied,
-        detectable=ef_verdict.satisfied,
+        compelled=compelled,
+        detectable=detectable,
         modal_operator=af_verdict.modal_operator,
         status=withheld or af_verdict.status,
         horizon=_KRIPKE_HORIZON,
@@ -1105,7 +1128,7 @@ def get_obligation_status(
         worlds_checked=af_verdict.worlds_checked,
         assumes_preconditions=assumes,
         counterexample_path=_serialize_path(af_verdict.counterexample_path) if not af_verdict.satisfied else None,
-        witness_path=_serialize_path(ef_verdict.witness_path) if ef_verdict.satisfied else None,
+        witness_path=_serialize_path(ef_verdict.witness_path) if detectable else None,
     )
 
 
@@ -1545,6 +1568,12 @@ def reinstate_authorization_endpoint(authorization_name: str) -> ReinstateAuthor
 STANDING_NOT_MODELLED = "standing duty: not modelled"
 PERMIT_TIME_NOT_MODELLED = "permit time limit: not modelled"  # 2.5.0-1
 PERMIT_RESPONSE_NOT_MODELLED = "permit suspension or expiry by a response: not modelled"  # 2.5.0-2
+RESPONSE_SECOND_DUTY_NOT_MODELLED = "second duty a violation response creates: not modelled"  # 2.6.0-6
+CLAIM_NOT_MODELLED = "claim of the burden: not modelled"  # 2.6.0-7
+STRICT_CLOCK_NOT_MODELLED = "time passing beside a strict duty not in force: not modelled"  # 2.6.0-7
+ALTERNATIVE_NOT_MODELLED = "alternative duty done first: not modelled"  # 2.6.0-7
+CLOSED_DUTY_NOT_MODELLED = "superseded or lapsed duty: not modelled"  # 2.6.0-8
+CLOSED_STATES = ("superseded", "lapsed")
 
 
 def _permit_has_time_limit(permit) -> bool:
@@ -1603,6 +1632,99 @@ def _compelled_withheld(spec, token_name: str) -> Optional[str]:
                     and req.token.name in acted_on:
                 return PERMIT_RESPONSE_NOT_MODELLED
     return None
+
+
+def _response_second_duty(spec, name: str) -> bool:
+    """2.6.0-6 (parity row R36): a violation response gives the burden to its
+    party, something else gives it to somebody too, and a Delegation passes it
+    on. The engine then holds two copies with different holders; the model
+    holds one. Reads the specification only. A response to the violation of the
+    burden itself does not count: there is no second copy before that."""
+    def named(ref) -> bool:
+        return getattr(ref, "name", None) == name
+
+    elements = [(type(el).__name__, el) for el in spec.elements]
+    if not any(kind == "ViolationResponse" and named(getattr(el, "creates_burden", None))
+               and not named(getattr(el, "violated_burden", None)) for kind, el in elements):
+        return False
+    other_origin = any(
+        (kind == "Commitment" and named(getattr(el, "burden", None)))
+        or (kind == "Authorization" and named(getattr(el, "auth_burden", None)))
+        or (kind == "EnterpriseObject"
+            and any(named(t) for t in getattr(el, "holds_tokens", None) or []))
+        or any(getattr(j, "kind", None) == "on_join" and named(getattr(j, "token", None))
+               for j in getattr(el, "join_leave_effects", None) or [])
+        for kind, el in elements)
+    if not other_origin:
+        return False
+    if any(kind == "Delegation"
+           and (named(getattr(el, "burden", None))
+                or any(named(t) for t in getattr(getattr(el, "token_group", None), "tokens", None) or []))
+           for kind, el in elements):
+        return True
+    descriptor = _build_obligation_descriptors(spec).get(name)   # a Delegation matched by its text
+    return descriptor is not None and len(descriptor.chain) > 1
+
+
+def _start_states(spec, live) -> Dict[str, Tuple[str, str]]:
+    """2.6.0-7: {burden: (state, discharge mode)} at the model's start. `live`
+    is the runtime's tokens in hybrid mode, where the last copy of a name wins,
+    as in build_kripke_from_runtime(); None in spec mode."""
+    if live is not None:
+        return {t.token_name: (t.state, t.discharge_mode) for t in live if t.kind == "burden"}
+    return {t.name: (t.state or "active", t.discharge_mode or "eventual")
+            for t in spec.elements
+            if type(t).__name__ == "DeonticToken" and t.kind == "burden"}
+
+
+def _true_withheld(spec, km, name: str, states: Dict[str, Tuple[str, str]]) -> Optional[str]:
+    """2.6.0-7 (parity row R37): why a computed `compelled: true` proves
+    nothing, or None. Three cases, all for a burden not discharged yet:
+
+    - it is only on offer: the model may treat it as taken, and nobody has to
+      claim it;
+    - it is not a strict duty in force itself, and a strict burden that is on
+      offer, superseded or lapsed is in the model as if in force. That stops
+      the model's time, and not the engine's, so the deadline does run out;
+    - it has an alternative in an any_discharged group that is still open. If
+      that is done first, this one is superseded and never discharged."""
+    start = km.initial.obligation_dict()
+    if start.get(name) == ObligationState.DISCHARGED:
+        return None
+    if states[name][0] == "claimable":
+        return CLAIM_NOT_MODELLED
+    if states[name] != ("active", "strict") and any(
+            other != name and mode == "strict" and state in ("claimable",) + CLOSED_STATES
+            and start.get(other) == ObligationState.PENDING
+            for other, (state, mode) in states.items()):
+        return STRICT_CLOCK_NOT_MODELLED
+    any_discharged = _build_any_discharged_groups(spec)
+    for group, members in km.group_index.items():
+        if group in any_discharged and name in members and any(
+                other != name
+                and states.get(other, ("active", ""))[0] in ("active", "pending", "claimable")
+                for other in members):
+            return ALTERNATIVE_NOT_MODELLED
+    return None
+
+
+def _reported_answers(spec, km, name: str, live, compelled: bool, detectable: bool
+                      ) -> Tuple[Optional[bool], Optional[bool], Optional[str]]:
+    """The status route's `compelled` and `detectable` for the computed ones,
+    and the status text when either is withheld (null)."""
+    if _response_second_duty(spec, name):
+        return None, None, RESPONSE_SECOND_DUTY_NOT_MODELLED
+    withheld = _compelled_withheld(spec, name)
+    states = _start_states(spec, live)
+    # 2.6.0-8 (parity row R38): nobody can discharge a superseded or lapsed
+    # burden, and the model reads it as pending. A computed false is right.
+    if (states[name][0] in CLOSED_STATES and (compelled or detectable)
+            and km.initial.obligation_dict().get(name) != ObligationState.DISCHARGED):
+        return (None if compelled or withheld else False, None if detectable else False,
+                CLOSED_DUTY_NOT_MODELLED)
+    if withheld is None and compelled:
+        withheld = _true_withheld(spec, km, name, states)
+    return None if withheld else compelled, detectable, withheld
 
 
 def _standing_discharge_label(label: str, standing: set) -> bool:

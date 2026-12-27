@@ -179,7 +179,10 @@ def test_status_field_empty_without_preconditions(api):
     assert status.assumes_preconditions == []
 
 
-def test_shipped_scenario_status_has_the_field():
+def test_shipped_scenario_status_has_the_field(monkeypatch):
+    # Its own runtime: an earlier test may have left another scenario active.
+    monkeypatch.setattr(el_api, "_active_scenario", "referral")
+    monkeypatch.setattr(el_api, "_runtime", _quiet(el_api._new_runtime, "referral"))
     status = _quiet(el_api.get_obligation_status, "referralResponseBurden", deadline_scale=None)
     assert isinstance(status.assumes_preconditions, list)
 
