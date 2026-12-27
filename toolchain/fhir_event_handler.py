@@ -145,8 +145,8 @@ R38b — MedicationDispense.status: completed -> discharges the burden its
   management; R38a, fhir_mapper.py, is the static provenance-only half).
   handle_medication_dispense_event() calls Runtime.discharge_burden()
   (AM-68) directly — structurally identical to R37b (same dynamic
-  burden_name derivation, no fixed-name constant, same three-way
-  discharged/already_discharged/unknown_burden split, same KeyError
+  burden_name derivation, no fixed-name constant, same
+  discharged/already_discharged/blocked/unknown_burden split, same KeyError
   caught inside the handler rather than propagated), with two field-level
   differences confirmed against the real au-medicationdispense profile,
   not assumed:
@@ -202,20 +202,21 @@ class ConsentEventResult:
 class ProcedureEventResult:
     """Outcome of feeding one FHIR Procedure resource to handle_procedure_event().
 
-    action_taken is one of "discharged" | "already_discharged" | "no_op" |
-    "unknown_burden" — see the module docstring's R37b section for exactly
-    what each means. burden_name is set whenever a burden name was actually
-    derived ("discharged", "already_discharged", "unknown_burden") — only
-    "no_op" leaves it None, since no ServiceRequest reference (or no
-    qualifying status) means there was nothing to derive a name from.
+    action_taken is one of "discharged" | "already_discharged" | "blocked" |
+    "no_op" | "unknown_burden" — see handle_procedure_event()'s docstring for
+    exactly what each means. burden_name is set whenever a burden name was
+    actually derived ("discharged", "already_discharged", "blocked",
+    "unknown_burden") — only "no_op" leaves it None, since no ServiceRequest
+    reference (or no qualifying status) means there was nothing to derive a
+    name from.
     """
     fhir_procedure_id: str
     fhir_status: str
-    action_taken: str              # "discharged" | "already_discharged" | "no_op" | "unknown_burden"
-    message: str
+    action_taken: str              # "discharged" | "already_discharged" | "blocked" | "no_op" | "unknown_burden"
+    message: str                   # for "blocked", carries the engine's reason
     fhir_provenance: str           # == fhir_procedure_id; carried for API-layer stamping
     burden_name: Optional[str] = None                # None only when action_taken == "no_op"
-    transition: Optional[TransitionRecord] = None     # set only for "discharged"/"already_discharged"
+    transition: Optional[TransitionRecord] = None     # set only for "discharged"/"already_discharged"/"blocked"
 
 
 @dataclass(frozen=True)
@@ -223,20 +224,20 @@ class MedicationDispenseEventResult:
     """Outcome of feeding one FHIR MedicationDispense resource to
     handle_medication_dispense_event().
 
-    action_taken is one of "discharged" | "already_discharged" | "no_op" |
-    "unknown_burden" — structurally identical to ProcedureEventResult
-    (see the module docstring's R38b section). burden_name is set
-    whenever a burden name was actually derived ("discharged",
-    "already_discharged", "unknown_burden") — only "no_op" leaves it
-    None.
+    action_taken is one of "discharged" | "already_discharged" | "blocked" |
+    "no_op" | "unknown_burden" — structurally identical to
+    ProcedureEventResult (see the module docstring's R38b section).
+    burden_name is set whenever a burden name was actually derived
+    ("discharged", "already_discharged", "blocked", "unknown_burden") —
+    only "no_op" leaves it None.
     """
     fhir_medication_dispense_id: str
     fhir_status: str
-    action_taken: str              # "discharged" | "already_discharged" | "no_op" | "unknown_burden"
-    message: str
+    action_taken: str              # "discharged" | "already_discharged" | "blocked" | "no_op" | "unknown_burden"
+    message: str                   # for "blocked", carries the engine's reason
     fhir_provenance: str           # == fhir_medication_dispense_id; carried for API-layer stamping
     burden_name: Optional[str] = None                # None only when action_taken == "no_op"
-    transition: Optional[TransitionRecord] = None     # set only for "discharged"/"already_discharged"
+    transition: Optional[TransitionRecord] = None     # set only for "discharged"/"already_discharged"/"blocked"
 
 
 @dataclass(frozen=True)
@@ -508,6 +509,10 @@ def handle_procedure_event(
           burden was already discharged, or had no live TokenInstance at
           all) -> "already_discharged". AM-68 does not distinguish those
           two sub-cases at the engine level; neither does this handler.
+        - TransitionRecord.outcome 'blocked' -> "blocked", with the engine's
+          reason in the message (2.6.0-4): nobody has taken the burden
+          (every instance claimable or lapsed), or it is a standing duty.
+          Nothing changed.
         - discharge_burden() raises KeyError (burden_name not declared as
           a DeonticToken at all, or declared with a kind other than
           'burden') -> "unknown_burden". Caught here, not propagated —
@@ -598,6 +603,20 @@ def handle_procedure_event(
             transition=tr,
         )
 
+    if tr.outcome == "blocked":   # 2.6.0-4
+        return ProcedureEventResult(
+            fhir_procedure_id=procedure_id,
+            fhir_status=status,
+            action_taken="blocked",
+            message=(
+                f"Procedure '{procedure_id}' status=completed: burden "
+                f"'{burden_name}' unchanged, refused: {tr.reason}"
+            ),
+            fhir_provenance=procedure_id,
+            burden_name=burden_name,
+            transition=tr,
+        )
+
     return ProcedureEventResult(
         fhir_procedure_id=procedure_id,
         fhir_status=status,
@@ -628,7 +647,7 @@ def handle_medication_dispense_event(
       f"{_sanitize_id(f'MedicationRequest/{mr_id}')}Obligation" (the same
       naming convention fhir_mapper.py's R38 rule uses) and calls
       Runtime.discharge_burden() (AM-68) — same discharged/
-      already_discharged/unknown_burden split as handle_procedure_event(),
+      already_discharged/blocked/unknown_burden split as handle_procedure_event(),
       same reasoning throughout (see that function's docstring; not
       repeated here).
     status != "completed", or no authorizingPrescription -> MedicationRequest
@@ -707,6 +726,20 @@ def handle_medication_dispense_event(
             message=(
                 f"MedicationDispense '{dispense_id}' status=completed: "
                 f"discharged burden '{burden_name}' ({'; '.join(tr.effects)})."
+            ),
+            fhir_provenance=dispense_id,
+            burden_name=burden_name,
+            transition=tr,
+        )
+
+    if tr.outcome == "blocked":   # 2.6.0-4
+        return MedicationDispenseEventResult(
+            fhir_medication_dispense_id=dispense_id,
+            fhir_status=status,
+            action_taken="blocked",
+            message=(
+                f"MedicationDispense '{dispense_id}' status=completed: burden "
+                f"'{burden_name}' unchanged, refused: {tr.reason}"
             ),
             fhir_provenance=dispense_id,
             burden_name=burden_name,

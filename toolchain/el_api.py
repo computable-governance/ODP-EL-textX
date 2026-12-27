@@ -752,10 +752,10 @@ class ProcedureEventResponse(BaseModel):
     fhir_procedure_id: str
     fhir_status: str
     fhir_provenance: str
-    action_taken: str              # "discharged" | "already_discharged" | "no_op" | "unknown_burden"
-    message: str
-    # populated only when action_taken in ("discharged", "already_discharged")
-    # (mirrors ConsentEventResponse's gating — burden_name is only ever
+    action_taken: str              # "discharged" | "already_discharged" | "blocked" | "no_op" | "unknown_burden"
+    message: str                   # for "blocked", carries the engine's reason
+    # populated only when action_taken in ("discharged", "already_discharged",
+    # "blocked") (mirrors ConsentEventResponse's gating — burden_name is only ever
     # derived for "unknown_burden" too, but is deliberately withheld here
     # as well, same as ConsentEventResponse withholds authorization_name
     # on its own no-op case; the derived name still appears in `message`)
@@ -773,10 +773,10 @@ class MedicationDispenseEventResponse(BaseModel):
     fhir_medication_dispense_id: str
     fhir_status: str
     fhir_provenance: str
-    action_taken: str              # "discharged" | "already_discharged" | "no_op" | "unknown_burden"
-    message: str
-    # populated only when action_taken in ("discharged", "already_discharged")
-    # — same gating as ProcedureEventResponse.
+    action_taken: str              # "discharged" | "already_discharged" | "blocked" | "no_op" | "unknown_burden"
+    message: str                   # for "blocked", carries the engine's reason
+    # populated only when action_taken in ("discharged", "already_discharged",
+    # "blocked") — same gating as ProcedureEventResponse.
     burden_name: Optional[str] = None
     tick: Optional[int] = None
     authority: Optional[str] = None
@@ -1986,7 +1986,10 @@ def consent_event(consent: dict) -> ConsentEventResponse:
         "naming convention fhir_mapper.py's R05/R07 rule uses to generate "
         "it. action_taken: 'discharged' (real transition), "
         "'already_discharged' (idempotent no-op — already discharged, or "
-        "never granted), 'unknown_burden' (the derived burden name is not "
+        "never granted), 'blocked' (the engine refused and nothing changed: "
+        "nobody has claimed the burden, or it is a standing duty; the "
+        "message carries the reason), 'unknown_burden' (the derived burden "
+        "name is not "
         "declared in the current spec), 'no_op' (status isn't 'completed', "
         "or no basedOn -> ServiceRequest reference). 400 if the Procedure "
         "resource is missing id/status."
@@ -1998,7 +2001,7 @@ def procedure_event(procedure: dict) -> ProcedureEventResponse:
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    if result.action_taken not in ("discharged", "already_discharged"):
+    if result.action_taken not in ("discharged", "already_discharged", "blocked"):
         return ProcedureEventResponse(
             fhir_procedure_id=result.fhir_procedure_id,
             fhir_status=result.fhir_status,
@@ -2057,6 +2060,9 @@ def procedure_event(procedure: dict) -> ProcedureEventResponse:
         "convention fhir_mapper.py's R38 rule uses to generate it. "
         "action_taken: 'discharged' (real transition), 'already_discharged' "
         "(idempotent no-op — already discharged, or never granted), "
+        "'blocked' (the engine refused and nothing changed: nobody has "
+        "claimed the burden, or it is a standing duty; the message carries "
+        "the reason), "
         "'unknown_burden' (the derived burden name is not declared in the "
         "current spec), 'no_op' (status isn't 'completed', or no "
         "authorizingPrescription -> MedicationRequest reference). 400 if "
@@ -2069,7 +2075,7 @@ def medication_dispense_event(dispense: dict) -> MedicationDispenseEventResponse
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    if result.action_taken not in ("discharged", "already_discharged"):
+    if result.action_taken not in ("discharged", "already_discharged", "blocked"):
         return MedicationDispenseEventResponse(
             fhir_medication_dispense_id=result.fhir_medication_dispense_id,
             fhir_status=result.fhir_status,

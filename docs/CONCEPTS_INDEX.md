@@ -6160,6 +6160,11 @@ requires an accept Evaluation.
 `erequesting_claiming`'s two claim burdens (both `True` today, because
 each is treated as already live); measure before landing.
 
+**Note (2026-12-27, 2.6.0-4):** `discharge_burden()` no longer discharges a
+claimable or lapsed copy; the hybrid model still offers that discharge. It
+reads `lapsed` and `superseded` as `PENDING` too (parity rows R34 and R35),
+which a fix here should also consider. This finding stays open.
+
 **Related mapping note (deliberate, not a defect):** an engine `pending`
 burden without `triggered_by` (masked while delegated, §7.8.7 — e.g.
 ereferral's `acknowledgementBurden`, `examinationBurden`,
@@ -7365,6 +7370,10 @@ P6b models it. It discharges any instance of the burden that is not
 already discharged, including pending, violated and superseded ones,
 whereas `_discharge()` discharges only active ones. Behaviour unchanged;
 not scheduled.
+
+**Addendum (2026-12-27, 2.6.0-4):** claimable and lapsed instances are no
+longer discharged, and the record names the holder whose instance was. The
+rest of this finding stays open.
 
 ## Separation of duties: the gateway's filler must not fill declarerRole — OPEN FINDING (2026-09-27)
 

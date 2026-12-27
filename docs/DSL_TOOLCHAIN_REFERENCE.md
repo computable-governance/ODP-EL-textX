@@ -2320,6 +2320,14 @@ python el_kripke.py    # runs synthetic consent scenario (§C.2 only)
   refused while an enrolled holder has an active strict burden, as
   `advance_clock()` is; that blocked record carries the burden's
   `for_action` as its action name
+- Recording work from outside: `discharge_burden()` records work only on a
+  burden somebody has taken. It leaves a claimable or lapsed copy as it is
+  and names the holder whose copy it discharged. If every copy is claimable
+  or lapsed it is refused (`blocked`, with the reason and no tick): call
+  `claim()` first. A report that was already recorded is still `ok` and
+  changes nothing. `POST /fhir/procedure-events` and
+  `POST /fhir/medication-dispense-events` answer `action_taken: "blocked"`
+  with the reason in the message, also for a standing duty
 - `setting_behaviour` and `community_object` (2.0.0): both are parsed, and
   `community_object` is validated (its `abstracts` community must be
   declared), but nothing reads either at runtime or in the verifier.
@@ -2433,6 +2441,13 @@ python el_kripke.py    # runs synthetic consent scenario (§C.2 only)
   "unknown", and the declaration is accepted with a warning.
 
 **Closed and pended burdens:**
+- `effect transfer` moves a burden only while it is active, pending or
+  claimable. A discharged, superseded, violated or lapsed burden stays with
+  its holder: the act succeeds, and the record has the line `transfer 'X'
+  had no effect: 'H' holds it <state>`. This includes a burden the same act
+  discharges. Permits and embargoes move in any state. The hybrid verifier
+  still moves the holder of a finished burden (row R35 of
+  [ENGINE_VERIFIER_PARITY.md](ENGINE_VERIFIER_PARITY.md))
 - `discharge_burden()` moves a violated burden to discharged. Re-activating
   a pended burden restarts its duration deadline, so an actor who may perform
   both `effect pend` and `effect activate` can postpone a violation

@@ -1667,7 +1667,18 @@ def advance(
                     ] or [to_role]
                     updated: list[TokenInstance] = []
                     for t in tokens:
-                        if t.token_name == tok_ref.name and t.holder in from_actors:
+                        if (t.token_name == tok_ref.name and t.holder in from_actors
+                                and t.kind == "burden"
+                                and t.state not in ("active", "pending", "claimable")):
+                            # 2.6.0-5: a finished duty stays with the party it
+                            # was recorded for; permits and embargoes move in
+                            # any state.
+                            updated.append(t)
+                            effects_log.append(
+                                f"transfer '{t.token_name}' had no effect: "
+                                f"'{t.holder}' holds it {t.state}"
+                            )
+                        elif t.token_name == tok_ref.name and t.holder in from_actors:
                             for tgt in to_actors:
                                 updated.append(TokenInstance(
                                     token_name=t.token_name,
@@ -3426,9 +3437,17 @@ def discharge_burden(
     reinstate's unconditional-advance convention, not check_live_violations'
     poll-safe exception (this is a real external call, not a repeatable
     poll). When multiple TokenInstances share burden_name (e.g. cloned to
-    several holders), all non-discharged ones are discharged together;
-    actor_name attributes to the first holder found, mirroring
-    revoke_authorization's holders[0] convention.
+    several holders), all of them are discharged together, except those
+    already discharged and, 2.6.0-4, those claimable or lapsed. actor_name
+    is the first holder whose instance this call discharged; if it
+    discharged none, the first holder of an instance already discharged; and
+    'system' if there is no instance.
+
+    2.6.0-4: a claimable or lapsed instance is an offer its holder has not
+    taken, so there is no work of theirs to record, and it is left as it is.
+    If every instance is claimable or lapsed, the call is refused: outcome
+    'blocked' with the reason, no token change and no tick. claim() takes an
+    offer.
     """
     token_el = None
     for el in spec.elements:
@@ -3455,17 +3474,24 @@ def discharge_burden(
         t for t in state.tokens
         if t.token_name == burden_name and t.kind == "burden"
     ]
-    holder = matching[0].holder if matching else "system"
+    # 2.6.0-4: nobody has taken a claimable or lapsed instance.
+    not_taken = [t for t in matching if t.state in ("claimable", "lapsed")]
+    if not_taken and len(not_taken) == len(matching):
+        held = _list_and([f"'{t.holder}' holds it {t.state}" for t in not_taken])
+        return _blocked(state, "system", f"discharge:{burden_name}",
+                        f"nobody has taken '{burden_name}', so there is no work to "
+                        f"record: {held}", tick)
+    newly_discharged = [t for t in matching
+                        if t.state not in ("discharged", "claimable", "lapsed")]
+    # With nothing newly discharged, a copy here is already discharged: the
+    # refusal above took the case where every copy is claimable or lapsed.
+    already = [t for t in matching if t.state == "discharged"]
+    holder = (newly_discharged or already)[0].holder if matching else "system"
 
     # AM-78: no strict-mode guard here — a successful call always discharges
     # burden_name by construction, so it can never be a no-progress action.
-    tokens = [
-        _transition(t, "discharged")
-        if t.token_name == burden_name and t.kind == "burden" and t.state != "discharged"
-        else t
-        for t in state.tokens
-    ]
-    newly_discharged = [t for t in matching if t.state != "discharged"]
+    tokens = [_transition(t, "discharged") if t in newly_discharged else t
+              for t in state.tokens]
     if newly_discharged:
         discharged_names.append(burden_name)
         holders = sorted({t.holder for t in newly_discharged})

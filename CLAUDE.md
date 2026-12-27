@@ -298,7 +298,11 @@ change); the strict-mode freeze still refuses it. Then 2.6.0-2: `claim()`
 takes the burden (claimable to active, siblings lapsed) and performs
 nothing; the action takes a separate `advance()`. The claimant must be
 enrolled and fill the role, and the freeze refuses a claim. Then 2.6.0-3:
-the claim step changes only copies in state `claimable`.
+the claim step changes only copies in state `claimable`. Then 2.6.0-4:
+`discharge_burden()` leaves claimable and lapsed copies alone and is refused
+when there is no other copy; the FHIR Procedure and MedicationDispense
+handlers answer `blocked`. Then 2.6.0-5: `effect transfer` leaves a finished
+burden with its holder.
 
 ### 5.7 Role fulfilment (AM-114)
 `obj fills role` in a Community or Federation body (§7.8.2; the AM-40
@@ -528,9 +532,9 @@ PolicyEnvelope is checked by the validator only (`envelope-membership`,
   one `[W-strict-precondition]`.
 - **Engine and verifier parity.** `docs/ENGINE_VERIFIER_PARITY.md` sets
   each engine rule beside the Kripke rule that models it. It is partial:
-  it has rows R1 to R33 (R1 to R18: deadlines,
+  it has rows R1 to R35 (R1 to R18: deadlines,
   the clock, policy values, preconditions, standing duties; R19:
-  policy-fed deadlines; R20 to R33: later changes, listed in its header).
+  policy-fed deadlines; R20 to R35: later changes, listed in its header).
 
 **2.2.0 additions** (entries 2.2.0-1 to 2.2.0-13 in
 `docs/el_grammar_amendments.md`; full text in the same sections of

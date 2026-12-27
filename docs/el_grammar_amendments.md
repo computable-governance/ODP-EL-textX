@@ -13737,3 +13737,81 @@ repository context file.
 
 **Verification:** 2 more test cases than before. Full suite: 2563 passed, 2 skipped,
 1 deselected, 1 xfailed.
+
+## 2.6.0-4 (`discharge_burden()` records work only on a burden somebody has taken)
+
+**Type:** engine fix, with a new answer from two FHIR handlers and routes; no grammar,
+validator or verifier change. **Status:** confirmed.
+
+**Before.** `discharge_burden()` discharged every copy of the burden that was not already
+discharged. An offer nobody had claimed was recorded as done by its holder, and so was one
+that had lapsed because another party took the work. With several holders of one offered
+burden, one call marked all of them as having done it, and the record named the first
+holder in the list, who might not be the one who claimed it. The FHIR handlers reported all
+this as `discharged`. They also reported a refused discharge of a standing duty as
+`already_discharged`.
+
+**Now.**
+- A claimable or lapsed copy is left as it is. The record names the holder whose copy was
+  discharged. A repeated report discharges nothing, and its record names the holder of a
+  copy already discharged, not a party whose offer is still open.
+- If every copy is claimable or lapsed, the call is refused: a `blocked` record whose
+  reason names each holder and state, no token change and no tick.
+- `handle_procedure_event()`, `handle_medication_dispense_event()` and their routes answer
+  `action_taken: "blocked"`, with the engine's reason in the message, when the engine
+  refuses. This covers a standing duty too.
+- Unchanged: active, pending, superseded and violated copies are discharged. A call on a
+  burden already discharged, or never granted, is `ok` and discharges nothing, also when
+  other copies are still on offer.
+
+**Rationale.** An offer is not yet a duty of the party it is offered to, so there is no
+work of theirs to record.
+
+**Consequences.** A caller that discharged a burden nobody had claimed must call `claim()`
+first. FHIR clients can receive a new `action_taken` value; the consent route already uses
+it.
+
+**Parity.** Row R34 added to `docs/ENGINE_VERIFIER_PARITY.md`. The hybrid model still
+discharges an offered burden (open finding "Hybrid mode has no C1").
+
+**Files changed:** `toolchain/el_engine.py`, `toolchain/el_runtime.py` (docstring),
+`toolchain/fhir_event_handler.py`, `toolchain/el_api.py`,
+`toolchain/fhir_mapping_table.md`, `tests/test_discharge_burden_not_taken.py` (new),
+`docs/DSL_TOOLCHAIN_REFERENCE.md`, `docs/ENGINE_VERIFIER_PARITY.md`,
+`docs/CONCEPTS_INDEX.md`, `docs/el_grammar_amendments.md`, and the repository context file.
+
+**Verification:** 11 new test cases. Full suite: see 2.6.0-5.
+
+## 2.6.0-5 (`effect transfer` leaves a finished burden with its holder)
+
+**Type:** engine fix; no grammar, validator, verifier or API change. **Status:**
+confirmed.
+
+**Before.** `effect transfer` moved a burden in any state. The receiver of a discharged
+burden was recorded as holding work somebody else had done. A violated burden moved too,
+and its violation response then fired a second time, against the receiver, who could lose a
+permit for a breach that was not theirs.
+
+**Now.**
+- A burden moves only while it is active, pending or claimable. A discharged, superseded,
+  violated or lapsed one stays with its holder, and the record has the line
+  `transfer '<token>' had no effect: '<holder>' holds it <state>`.
+- The act itself still succeeds, and its other effects apply.
+- A burden that the same act discharges is finished when the transfer is applied, so it
+  stays too.
+- Unchanged: permits and embargoes move in any state.
+
+**Rationale.** A finished burden is a record of what its holder did or failed to do. Moving
+it changes who is answerable for something already past.
+
+**Parity.** Row R35 added to `docs/ENGINE_VERIFIER_PARITY.md`. The hybrid verifier's rule
+T9 still reassigns the holder of a finished burden. A discharged or violated burden keeps
+its state in the model, so no verdict on it changes. The hybrid model reads a superseded or
+lapsed burden as pending, which is older than this entry and is not changed here.
+
+**Files changed:** `toolchain/el_engine.py`, `tests/test_transfer_finished_burden.py`
+(new), `docs/DSL_TOOLCHAIN_REFERENCE.md`, `docs/ENGINE_VERIFIER_PARITY.md`,
+`docs/el_grammar_amendments.md`, and the repository context file.
+
+**Verification:** 14 new test cases. Full suite with 2.6.0-4 and the e-commerce reference
+scenario: 2662 passed, 1 skipped, 1 deselected, 1 xfailed.

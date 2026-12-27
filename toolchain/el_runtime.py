@@ -340,8 +340,9 @@ class Runtime:
     def discharge_burden(self, burden_name: str) -> TransitionRecord:
         """Directly discharge a Burden by name — no Action, no actor-initiated
         step — and append the event to the ledger. Idempotent on an
-        already-discharged burden; see el_engine.discharge_burden()'s
-        docstring."""
+        already-discharged burden; refused ('blocked') when nobody has taken
+        the burden (every instance claimable or lapsed); see
+        el_engine.discharge_burden()'s docstring."""
         new_state, record = _engine_discharge_burden(
             self._state, self._spec, burden_name
         )
