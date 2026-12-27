@@ -20,7 +20,7 @@ maturity status).
 | Federation (community type) | Partly implemented |
 | CommunityObject | Implemented (AM-26); 2026-07-28 correction on record — community object, not community, is the role filler; MemberRef emphasis open question |
 | Objective rules | Implemented |
-| Policy / policy envelope | Typed values (2.1.0) and options sets (2.2.0); read by the engine in comparisons, standing duties and (2.2.0) policy-fed deadlines; envelope checked by the validator only; still excluded from reference scenarios |
+| Policy / policy envelope | Typed values (2.1.0) and options sets (2.2.0); read by the engine in comparisons, standing duties and (2.2.0) policy-fed deadlines; envelope checked by the validator only; still excluded from board/clinical reference scenarios |
 | NormativePolicy scope | Implemented (AM-28); widened to any Community (AM-41, 2026-07-22); enforcement-mode field landed (AM-42); optional url field landed (AM-43, 2026-07-28) |
 | Establishing behaviour | Implemented (AM-33) — demonstrated in `referral_scenario.el` |
 | Creation-style / episodic community | Settled 2026-07-07: created COMMUNITY, not federation (corrected from a 2026-07-06 conclusion) — demonstrated in `referral_scenario.el` |
@@ -34,7 +34,7 @@ maturity status).
 | Traceability between standing federation and episodic instances | Open question, deliberately not resolved |
 | Naming conventions (Annex B precedent) | Settled 2026-07-07 |
 | Kripke/runtime impact of community lifecycle | Not implemented — deferred, most consequential and least-tested planned work |
-| Process / Step (behaviour structuring) | Grammar exists, zero usage — deliberate architectural alternative, not an oversight |
+| Process / Step (behaviour structuring) | Grammar exists; used only in `ecommerce_scenario.el`, as specification only — deliberate architectural alternative, not an oversight |
 | Community/Domain/Federation grammar sharing | Not implemented — consciously deferred structural refactor |
 | Scenario maturity language | Proposed |
 | Typed policy values (2.1.0) | Implemented (2.1.0-1 to 2.1.0-4) |
@@ -819,7 +819,9 @@ policy-setting behaviour is enforced. Shipped scenarios declare only
 terms-of-engagement scenarios); none is read by a comparison or a
 standing duty.
 
-**Demonstrated in:** no reference scenario.
+**Demonstrated in:** no board or clinical reference scenario. The non-clinical
+`ecommerce_scenario.el` (2026-12-26) declares two policies with an envelope;
+no act changes their values.
 
 **Decisions:**
 - 2026-07-06 (Zoran) — Policy/envelope is a powerful evolution and
@@ -1354,7 +1356,8 @@ no scenario file declares a `process` or `step`; no `refines` usage
 anywhere; zero handling in `el_engine.py`, `el_kripke.py`, or
 `el_runtime.py` (checked directly 2026-07-06).
 
-**Demonstrated in:** nowhere.
+**Demonstrated in:** `ecommerce_scenario.el` (2026-12-26) declares two
+processes, as specification only. Still nothing reads them.
 
 **Decisions:**
 - 2026-07-06 — This is a deliberate architectural choice, not an
@@ -5587,7 +5590,20 @@ finding for `DelegatedFrom.delegator` (still open, above).
 
 ---
 
-## `ecommerce_scenario.el` is stale — decision pending: archive or rewrite — OPEN FINDING (2026-09-20)
+## `ecommerce_scenario.el` is stale — decision pending: archive or rewrite — OPEN FINDING (2026-09-20), RESOLVED 2026-12-26
+
+**OPEN FINDING (2026-09-20), RESOLVED 2026-12-26 by a rewrite.** The file
+parses and validates with no errors and is a Reference scenario
+(`scenarios/README.md`, which lists what runs, what is specification only and
+what the verifier covers). The e-system is an agent of e.com only. Tests:
+`tests/test_ecommerce_scenario.py`, `tests/test_ecommerce_kripke.py`. Two
+related points stay open: nothing reads `process` and `step` (see "Process /
+Step"), and the creation and ending of a community are not modelled at run
+time. The rewrite also found that the engine does not see an action declared
+in a domain's role: it accepts the act from any enrolled actor and applies
+none of its effects (the finding on domain roles, "The fill checks and the
+embargo-deadline warning do not see domain roles", had left this unchecked).
+The text below is the finding as recorded.
 
 **Found:** 2026-09-20, during AM-93 recon. The file has not been edited.
 

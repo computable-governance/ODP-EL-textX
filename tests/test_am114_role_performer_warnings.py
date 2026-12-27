@@ -85,8 +85,7 @@ def test_silent_without_fills_statements():
 def test_no_tracked_scenario_raises_w27_or_w28(path):
     with contextlib.redirect_stdout(io.StringIO()):
         result = parse(path, validate=True)
-    if result.model is None:
-        pytest.skip("does not parse (ecommerce, AM-93 note)")
+    assert result.model is not None, result.errors
     assert not [w for w in result.warnings + result.errors if "[W-27]" in w or "[W-28]" in w]
 
 

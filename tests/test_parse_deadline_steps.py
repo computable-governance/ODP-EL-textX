@@ -164,10 +164,9 @@ def test_has_magnitude_false_for_the_reported_referral_episode_case():
 
 
 def test_has_magnitude_false_for_every_no_digit_deadline_found_across_scenarios():
-    """Every no-digit deadline: string found by grepping every .el scenario
-    file in the repo (2026-08-29 scope check), not just referral_scenario.el's
-    "referral episode" -- ecommerce_scenario.el and consent_scenario.el each
-    contribute distinct cases."""
+    """No-digit deadline strings from the .el scenario files, not just
+    referral_scenario.el's "referral episode". They are cases for the
+    function: a string need not be in a scenario file to be kept here."""
     assert _has_deadline_magnitude("invoice due date") is False
     assert _has_deadline_magnitude("agreed delivery date") is False
     assert _has_deadline_magnitude("reorder point") is False

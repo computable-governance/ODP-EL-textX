@@ -229,9 +229,8 @@ _NEW = ("[standing-fields]", "[standing-in-group]", "[term-end-type]",
         "[W-standing-no-end]", "[W-standing-shared-fact]")
 
 
-@pytest.mark.parametrize("path", sorted(
-    p for p in (_REPO / "scenarios").rglob("*.el") if p.name != "ecommerce_scenario.el"
-), ids=lambda p: p.name)
+@pytest.mark.parametrize("path", sorted((_REPO / "scenarios").rglob("*.el")),
+                         ids=lambda p: p.name)
 def test_shipped_scenarios_unaffected(path):
     result = _quiet(parse, path)
     assert result.model is not None

@@ -286,10 +286,8 @@ def test_normative_policy_untyped_value_form_checked():
 _REPO = Path(__file__).resolve().parent.parent
 
 
-@pytest.mark.parametrize('path', sorted(
-    p for p in (_REPO / 'scenarios').rglob('*.el')
-    if p.name != 'ecommerce_scenario.el'   # does not parse (known)
-), ids=lambda p: p.name)
+@pytest.mark.parametrize('path', sorted((_REPO / 'scenarios').rglob('*.el')),
+                         ids=lambda p: p.name)
 def test_shipped_scenarios_pass_typed_checks(path):
     from el_parser import parse
     result = parse(path)

@@ -178,9 +178,8 @@ def test_w25_still_fires_without_a_date():
 _REPO = Path(__file__).resolve().parent.parent
 
 
-@pytest.mark.parametrize("path", sorted(
-    p for p in (_REPO / "scenarios").rglob("*.el") if p.name != "ecommerce_scenario.el"
-), ids=lambda p: p.name)
+@pytest.mark.parametrize("path", sorted((_REPO / "scenarios").rglob("*.el")),
+                         ids=lambda p: p.name)
 def test_no_shipped_scenario_fires_the_new_warnings(path):
     result = _quiet(parse, path)
     assert result.model is not None

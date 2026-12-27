@@ -30,7 +30,7 @@ docs/CONCEPTS_INDEX.md (which tracks concepts; this tracks scenario files).
 |---|---|---|---|---|
 | `consent/consent.odpl` | Historical | v1 | 2024-08-26 | Generic Grantor/Grantee consent pattern. Predates v2 grammar entirely. |
 | `consent/consent_scenario.el` | Reference | v2 | 2026-06-01 → 2026-09-23 (AM-21–24, AM-97) | Clinical AI consent chain (GPPracticeParty → SpecialistAgent → AIDiagnosticAgent), `discharge_mode: strict` AF/EF demonstration. EDOC 2026 primary demonstration (per CLAUDE.md §9). |
-| `ecommerce/ecommerce_scenario.el` | Historical | v2 | 2026-06-01 (single commit) | ISO/IEC 15414 Annex B e-commerce validation case, non-clinical. Does not parse — see docs/CONCEPTS_INDEX.md (AM-93 note). Never iterated on. |
+| `ecommerce/ecommerce_scenario.el` | Reference | v2 | 2026-06-01 → 2026-12-26 | A widget seller, its electronic system, its customers and its suppliers: the non-clinical reference scenario. It follows the first worked example of the ODP enterprise language standard (ISO/IEC 15414): the e-commerce system of a widget seller. A customer firm's computer system places an order under a revocable authority, the seller's shipping subsystem delivers, and the firm, not its system, owes the payment. Also covers: three ways to break a rule (a same-day shipment missed, an obstructed audit, a salary record shown without a permit); receiving goods as two chains and a join; an investigation that stops a supplier assignment; a quarantined supplier system; a restocking fee; a supplier role filled by an action; and an auditor kept out of the customer role. Known warnings: 7, explained below. What runs, what is specification only and what is verified: see "E-commerce: what runs and what is verified" below. Tests: `tests/test_ecommerce_scenario.py` (engine, accountability, API routes), `tests/test_ecommerce_kripke.py` (verifier, sizes pinned). Not in the API's built-in list; the tests add it for one test at a time. |
 | `consent/federation_consent_scenario.el` | Probe | v2 | 2026-06-06 (single commit) | Proved AM-25's federation grammar extension. Contained the domain/federation/party pattern (both clinicians as `party`) later forgotten and re-derived 2026-07-05. Patterns absorbed into `referral/referral_scenario.el` (see below); this file itself is not expected to be touched again. |
 | `gp_referral/gp_referral_scenario.el` | **Superseded** | v2 | 2026-06-16 → 2026-07-02 (AM-18 through AM-31b + drift fixes) | Standing communities + federation, no episodic community, GPClinician modelled as agent not party. Was the board-facing UI's backend until superseded by `referral/referral_scenario.el` (confirmed: `el_api.py`'s `_active_scenario` default is now `"referral"`, not `"gp_referral"`). Kept for record only — not modified further, not a fix target. |
 | `ereferral/ereferral_model.el` | Probe | v2 | 2026-06-23 → 2026-08-18 | Explored `CommunityObject` (AM-26) and Creation-style community (`ReferralEpisodeCommunity`, prose-only trigger). Predates AM-31 series — no patient authorization/revocation, no permit split. Patterns fully absorbed into `referral/referral_scenario.el`, now Reference status. |
@@ -43,6 +43,85 @@ docs/CONCEPTS_INDEX.md (which tracks concepts; this tracks scenario files).
 | `terms_of_engagement/external_agent_access_scenario.el` | Demo | v2 | 2026-09-25 → 2026-09-27 (AM-114, AM-115) | Tier-1 terms of engagement for external AI agents (unilateral contract community; security, normative and deontic policies side by side). Shows: role fillers (AM-114); the watchdog declarer, investigator and escalation roles (AM-115); static bounded response (`refusalRecordBurden` (strict) holds; `refusalReviewBurden` and `incidentNotificationBurden` (eventual) fail); "refusal is final" blocking. Tests: `tests/test_am115_terms_of_engagement.py`, `tests/test_am99a_bounded_response.py`. |
 | `terms_of_engagement/public_data_portal_scenario.el` | Demo | v2 | 2026-09-25 → 2026-09-27 (AM-114, AM-115) | Sibling of external_agent_access_scenario.el, modelled on the Medicare portal incident: an external agent reading a public statistics portal, with non-public files embargoed from entry. Verdicts agree in both builders; in hybrid mode the counterexample for the eventual burdens is still the revoke/reinstate cycle (see `docs/CONCEPTS_INDEX.md`, "Hybrid AF counterexample is the revoke/reinstate cycle at any deadline scale"). Tests: `tests/test_public_data_portal_scenario.py`. |
 | `procurement_tender/procurement_tender_scenario.el` | Probe (contributed, for review) | v2 | 2026-10-18 | Public-sector tender with two bidders: bids as `claimable` burdens with a runtime accept by the awarded bidder; the award fills a contractor role (`effect fill`) whose `on_join` grants carry the contractor's duties, written once, with `excludes_role` keeping the panel and probity roles out of it; strict panel sign-off with a probity officer as declarer; "no award before sign-off" as a permit created by the sign-off; single award by an embargo the award activates; public liability cover checked at award (comparison precondition on an `amount` policy) and kept for the term (one standing duty, ended when the buyer certifies completion); post-award incident notification (eventual, "24 hours" from the incident) and subcontracting approval with revocation. Records the release limits it runs into (verifier and standing duties, a role filled by an action and never left, `destroy`/`create` semantics, verifier claiming). 22 tests passing (`tests/test_procurement_tender_scenario.py`). |
+
+## E-commerce: what runs and what is verified
+
+**Runs in the engine:** roles and who fills them, actions and their
+preconditions, burdens, permits, embargoes, deadlines, violation responses,
+declared breaches, revoking the ordering authority, and assigning a supplier.
+
+**Specification only** (parsed and validated; the engine and the verifier do
+not read it): invariants, processes and steps, interactions between
+communities, the control a domain has over its objects, capability and
+relation rules, normative policies, the prescriptions, the top-level
+declarations, the evaluation, and the creation and ending of the just-in-time
+community, whose roles are filled from the start.
+
+**Limits to know before reading results**
+
+- *Reported facts.* "Before 4 PM", "within 24 hours of the scheduled shipping"
+  and "more than 60 days late" are facts the caller reports with the action.
+  The engine does not work them out. The same holds for the join of the two
+  receiving chains.
+- *Same day is 8 hours.* The same-day duty has the deadline "8 hours" from
+  acceptance. That is exact for an order accepted at 4 PM, and stricter than
+  the same day for one accepted earlier.
+- *Back-order policy.* The value and its envelope are validated, and the
+  shipping manager's act of setting the policy runs, but it does not change
+  the value: the public syntax has no act that sets a policy.
+- *The restocking fee.* The debt is created; the amount is not computed.
+- *Granting tokens.* `Runtime.build_from_spec()` does not grant what the
+  commitments, delegations and authorizations give. The caller grants those
+  tokens, as the tests do.
+- *Actions in a domain's role.* The engine does not see them: it accepts such
+  an action from anyone and applies none of its effects. The act that
+  quarantines a supplier system is therefore in `systemCommunity`, not in the
+  security domain.
+
+**The seven warnings, all accepted**
+
+- `[W-burden-not-modelled]`, five times: `sameDayShipmentBurden`,
+  `replenishBurden`, `adjustInventoryBurden`, `adjustOrdersBurden` and
+  `restockingFeeBurden`. An action creates each of them and no commitment
+  does, so the static build has no obligation for them. This is deliberate:
+  with all of them in it the static model would be far larger. A hybrid build
+  sees each one once its action has run.
+- `[W-instances-not-modelled]`: `customerRole` allows several customers, and
+  the engine and verifier treat it as one role.
+- `[W-fill-not-modelled]`: the verifier does not model `widgetSupplierRole`
+  being filled by an action.
+
+**Verified**
+
+| Build | Covers | States/transitions at horizon 10 |
+|---|---|---|
+| Static | The order line: order, deliver, pay | 143/142; 274/273 at the large time scale |
+| Static, delivery made strict (a variant in the tests) | The same; delivery is then guaranteed, payment is not | 24/23; 29/28 at the large time scale |
+| Hybrid, from the start | The order line and a revoked ordering authority | 418/799; 791/1,496 at the large time scale |
+| Hybrid, order placed | The same, with delivery due | 829/1,848; 1,558/3,439 at the large time scale |
+| Hybrid, order accepted | The same-day duty beside the order line | 1,698/4,829 |
+| Hybrid, goods arrived, receiving only | The two chains and the warehouse objective | 174/454; 368/1,014 at the large time scale |
+| Hybrid, goods arrived beside the order line | Size only | 7,597/22,835 |
+
+As written, with every duty `eventual`, delivery and payment can happen but
+are not guaranteed. At the large time scale one step stands for 4,800
+minutes, so that every deadline falls within the horizon.
+
+**Not verified**
+
+- *Too big to check.* No test builds these; the sizes were measured once.
+  - Every duty live at once: 27,168/132,626. At the large time scale the
+    build had not finished after 50 seconds, so its size is not known.
+  - The large time scale once an order is accepted: 34,170/97,168.
+  - The large time scale once goods arrive beside the order line:
+    28,684/93,644.
+- *Outside the verifier.* The declared breaches, the investigation, the
+  quarantine and the supplier assignment. The engine tests cover them.
+- *Not checked by a verifier test.* The replenishment and restocking-fee
+  duties, which the engine tests cover, and the market-analysis duty, whose
+  event comes from outside and is never raised in the model.
+
+---
 
 **Reconciliation, resolved:** `gp_referral_scenario.el` and
 `ereferral_model.el` independently explored overlapping territory

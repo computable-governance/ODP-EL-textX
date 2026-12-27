@@ -261,9 +261,8 @@ def test_no_double_report(policy):
 _REPO = Path(__file__).resolve().parent.parent
 
 
-@pytest.mark.parametrize("path", sorted(
-    p for p in (_REPO / "scenarios").rglob("*.el") if p.name != "ecommerce_scenario.el"
-), ids=lambda p: p.name)
+@pytest.mark.parametrize("path", sorted((_REPO / "scenarios").rglob("*.el")),
+                         ids=lambda p: p.name)
 def test_shipped_scenarios_pass(path):
     result = _quiet(parse, path)
     assert result.model is not None
