@@ -548,7 +548,8 @@ class ObligationStatusResponse(BaseModel):
     # 2.6.0-6 to 2.6.0-8: null in the cases of _reported_answers() (R36 to R38);
     # `detectable` can be null there too.
     # Null too, when computed true, for a strict burden that an action can declare
-    # violated, and for an eventual burden beside such a strict one (R8).
+    # violated, for an eventual burden beside such a strict one (R8), and for a
+    # strict burden that is pending with no trigger (R37).
     compelled: Optional[bool]     # AF satisfied — architecturally guaranteed
     detectable: Optional[bool]    # EF satisfied — possible on at least one path
     # AM-104: which property `compelled` reports — "AF" from w0, or
@@ -563,8 +564,9 @@ class ObligationStatusResponse(BaseModel):
     # "permit suspension or expiry by a response: not modelled" (2.5.0-2), one
     # of the five *_NOT_MODELLED texts of 2.6.0-6 to 2.6.0-8 (the one for a
     # superseded or lapsed burden is also set when only `detectable` is null),
-    # "violation declaration of the burden: not modelled" (R8) or "time passing
-    # after a strict duty is declared violated: not modelled" (R8).
+    # "violation declaration of the burden: not modelled" (R8), "time passing
+    # after a strict duty is declared violated: not modelled" (R8) or
+    # "activation of the burden: not modelled" (R37).
     status: Optional[str] = None
     horizon: int                  # AM-104: steps explored beyond the anchored world
     # AM-110: deadline scale factor k the model was built with (1 = unscaled;
@@ -1048,9 +1050,13 @@ def get_objective_reachable(community_name: str) -> ObjectiveReachableResponse:
         "yet ('time passing after a strict duty is declared violated: not "
         "modelled'): the strict burden stops the model's time, but a "
         "declaration lets time pass again, so the eventual burden can be "
-        "violated. In both cases a computed false stays, a burden already "
-        "discharged keeps its answer, and 'detectable' and the paths stay as "
-        "computed."
+        "violated. It is null as well for a strict burden that is pending with "
+        "no triggered_by ('activation of the burden: not modelled'): the model "
+        "reads it as in force, but in the engine it is not in force until "
+        "something activates it; in hybrid mode the computed answer is given "
+        "once it is active. In these three cases a computed false stays, a "
+        "burden already discharged keeps its answer, and 'detectable' and the "
+        "paths stay as computed."
     ),
 )
 def get_obligation_status(
@@ -1126,7 +1132,8 @@ def get_obligation_status(
     # response suspends or expires (parity row R31). 2.6.0-6 to 2.6.0-8: further
     # cases, two of which withhold `detectable` too (R36 to R38), and a
     # strict burden that an action can declare violated, or an eventual one
-    # beside it (R8). Everything else stays as computed.
+    # beside it (R8), and a strict burden that is pending with no trigger (R37).
+    # Everything else stays as computed.
     compelled, detectable, withheld = _reported_answers(
         source_spec, km, token_name,
         _runtime.current_state().tokens if mode == "hybrid" else None,
@@ -1594,6 +1601,7 @@ CLOSED_DUTY_NOT_MODELLED = "superseded or lapsed duty: not modelled"  # 2.6.0-8
 DECLARED_VIOLATION_NOT_MODELLED = "violation declaration of the burden: not modelled"  # parity row R8
 TIME_AFTER_DECLARATION_NOT_MODELLED = (
     "time passing after a strict duty is declared violated: not modelled")  # parity row R8
+ACTIVATION_NOT_MODELLED = "activation of the burden: not modelled"  # parity row R37
 CLOSED_STATES = ("superseded", "lapsed")
 
 
@@ -1700,7 +1708,7 @@ def _start_states(spec, live) -> Dict[str, Tuple[str, str]]:
 
 def _true_withheld(spec, km, name: str, states: Dict[str, Tuple[str, str]]) -> Optional[str]:
     """2.6.0-7 (parity row R37): why a computed `compelled: true` proves
-    nothing, or None. Five cases, all for a burden not discharged yet:
+    nothing, or None. Six cases, all for a burden not discharged yet:
 
     - it is only on offer: the model may treat it as taken, and nobody has to
       claim it;
@@ -1720,9 +1728,16 @@ def _true_withheld(spec, km, name: str, states: Dict[str, Tuple[str, str]]) -> O
       strict one counts while it waits for its event, and before the violation
       response that creates it has fired: so it is read from the model's start,
       not from `states`. On offer, superseded or lapsed, it belongs to the
-      second case.
+      second case;
+    - it is strict and pending with no trigger (`triggered_by`). In the engine a
+      pending burden is not in force until something activates it, and no act
+      discharges it before that. The model reads it as in force, so its true
+      says nothing about a burden that may never be activated. `states` is the
+      live state in hybrid mode, so once the burden is active the computed
+      answer comes back. With a trigger the model waits for the event, as the
+      engine does.
 
-    The last two come last, so that the texts above keep their precedence."""
+    The last three come last, so that the texts above keep their precedence."""
     start = km.initial.obligation_dict()
     if start.get(name) == ObligationState.DISCHARGED:
         return None
@@ -1749,6 +1764,9 @@ def _true_withheld(spec, km, name: str, states: Dict[str, Tuple[str, str]]) -> O
             and states.get(other, ("", ""))[0] not in ("claimable",) + CLOSED_STATES
             for other, state in start.items() if other in declared):
         return TIME_AFTER_DECLARATION_NOT_MODELLED
+    if (states[name] == ("pending", "strict")
+            and not km.obligation_descriptors[name].triggered_by):
+        return ACTIVATION_NOT_MODELLED
     return None
 
 

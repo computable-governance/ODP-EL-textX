@@ -6217,6 +6217,26 @@ the note under "Hybrid mode has no C1"), so the change needs its own decision.
 Withholding both answers, as 2.6.0-7 does for a strict offer, would be small.
 Not scheduled.
 
+**Update (2.7.1-3).** The status route now withholds the first answer, a computed
+`compelled: true` for the pending strict burden itself: `compelled: null`, status
+"activation of the burden: not modelled", in both modes (parity row R37). Hybrid
+mode reads the live state, so the computed answer is given once the burden is
+active, and a strict burden that an act suspends (`effect pend`) is withheld too.
+No answer changes in the shipped API scenarios: every pending burden with no
+trigger in them is eventual. The finding stays open:
+
+- an eventual burden beside such a strict one can still be `compelled: true` and
+  then be violated. It is the same gap as the rule for a strict burden on offer,
+  superseded or lapsed ("time passing beside a strict duty not in force: not
+  modelled"), which could take this state as well;
+- an eventual burden that is itself pending with no trigger can be `compelled:
+  true` beside a strict burden in force that is never done. Time does not pass
+  there, in the engine or in the model, but no act discharges the pending
+  burden;
+- the model still reads the pending burden as in force, so `check_obligation()`
+  still says true. Once its deadline has passed, hybrid mode computes `false`,
+  with a violation the engine never records.
+
 ## A burden with two origins and two holders — OPEN FINDING (2026-12-27)
 
 **OPEN FINDING** — found while testing 2.6.0-6. A Commitment by one party and

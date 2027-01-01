@@ -9,10 +9,10 @@ adheres to _[Semantic Versioning][semver]_.
 
 ### What a caller must change
 
-- **Handle `null` in two more cases on `GET /obligations/{token_name}/status`**: a
-  strict burden that an action in the specification can declare violated, and an
-  eventual burden beside such a strict burden. `null` means "not known", and
-  `status` says why.
+- **Handle `null` in three more cases on `GET /obligations/{token_name}/status`**: a
+  strict burden that an action in the specification can declare violated, an
+  eventual burden beside such a strict burden, and a strict burden that is pending
+  with no trigger. `null` means "not known", and `status` says why.
 
 ### Fixed
 
@@ -33,11 +33,24 @@ adheres to _[Semantic Versioning][semver]_.
   modes, until the strict burden is discharged or violated. A computed `false` and
   a burden already discharged keep their answers, and every other field is
   unchanged. No answer changes in the scenarios the API ships with.
+- The status route no longer answers `compelled: true` for a strict burden that is
+  pending with no trigger (`triggered_by`). In the engine such a burden is not in
+  force until something activates it, and no act discharges it before; the
+  verifier reads it as in force. The answer is now `null`, status "activation of
+  the burden: not modelled", in both modes. In hybrid mode the computed answer is
+  given once the burden is active. A computed `false` and a burden already
+  discharged keep their answers, and every other field is unchanged. No answer
+  changes in the scenarios the API ships with.
 
 ### Known limits
 
 - Only the status route withholds these answers. Direct calls to the verifier
   (`check_obligation()`) still say true.
+- Two cases beside a strict burden are not covered: the route can still answer
+  `compelled: true` for an eventual burden beside a strict one that is pending with
+  no trigger, although it can be violated, and for an eventual burden that is itself
+  pending with no trigger beside a strict one in force, although no act
+  discharges it.
 
 ## [2.7.0] - 2026-12-27
 

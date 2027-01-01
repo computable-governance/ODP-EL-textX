@@ -2298,24 +2298,34 @@ treat `null` as "not known", not as `false`.
 | `alternative duty done first: not modelled` (2.7.0) | A member of an `any_discharged` group with another member still open | null if computed true | as computed |
 | `violation declaration of the burden: not modelled` (2.7.1) | A strict burden that some action in the specification declares violated (`declares_violation_of`), also where the engine would refuse the declaration today | null if computed true | as computed |
 | `time passing after a strict duty is declared violated: not modelled` (2.7.1) | An eventual burden beside a strict one that some action declares violated and that is neither discharged nor violated yet, also while the strict one waits for its event | null if computed true | as computed |
+| `activation of the burden: not modelled` (2.7.1) | A strict burden that is pending with no `triggered_by`: declared so, or, in `mode=hybrid`, suspended by an act (`effect pend`) | null if computed true | as computed |
 
-In the last six cases a computed `false` is right and stays, and a burden
+In the last seven cases a computed `false` is right and stays, and a burden
 already discharged keeps its answers. `witness_path` is absent when
 `detectable` is null. The other routes and direct calls to the verifier do
 not withhold anything for these cases. Parity rows R8 and R36 to R38 give
 the reasons and what is not covered.
 
 If several cases apply, the route gives one `status` text. The two
-declaration texts come last, so each appears only when no earlier case
-applies. They never apply to the same burden: the first is for a strict
-burden, the second for an eventual one.
+declaration texts and the activation text come last, in that order, so each
+appears only when no earlier case applies. The two declaration texts never
+apply to the same burden: the first is for a strict burden, the second for an
+eventual one.
 
-The last case exists because a strict burden that is not done stops time in
-the model. In the engine the declaration ends that, time passes again, and the
-eventual burden's deadline can run out. Once the strict burden is discharged or
-violated, the route gives the computed answer again. Strict and eventual
-(`discharge_mode`) and `declares_violation_of` are constructs of this language;
-the standard has the burden and the declaration (§6.6.5).
+The activation case exists because a pending burden is not in force in the
+engine until something activates it, and no act discharges it before that. The
+model reads it as in force. In `mode=hybrid` the route gives the computed answer
+once the burden is active; `mode=spec` always answers from the specification's
+start. With a `triggered_by` the model waits for the event, as the engine does,
+and nothing is withheld.
+
+The case of an eventual burden beside a declared strict one exists because a
+strict burden that is not done stops time in the model. In the engine the
+declaration ends that, time passes again, and the eventual burden's deadline
+can run out. Once the strict burden is discharged or violated, the route gives
+the computed answer again. Strict and eventual (`discharge_mode`),
+`triggered_by` and `declares_violation_of` are constructs of this language; the
+standard has the burden and the declaration (§6.6.5).
 
 ---
 

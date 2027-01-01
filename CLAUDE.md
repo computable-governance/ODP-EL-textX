@@ -310,6 +310,8 @@ an open alternative. Then 2.6.0-8: it withholds a true answer on a superseded
 or lapsed burden. All of 2.6.0-N is in release 2.7.0. Then 2.7.1-1: it
 withholds `compelled: true` for a strict burden that some action declares
 violated. Then 2.7.1-2: also for an eventual burden beside such a strict one.
+Then 2.7.1-3: also for a strict burden that is pending with no `triggered_by`
+(parity row R37).
 
 ### 5.7 Role fulfilment (AM-114)
 `obj fills role` in a Community or Federation body (§7.8.2; the AM-40

@@ -14011,3 +14011,57 @@ context file.
 
 **Verification:** 39 new test cases. Full suite: 2763 passed, 1 skipped, 1 deselected,
 1 xfailed.
+
+## 2.7.1-3 (strict pending duty)
+
+**Type:** status route change; no grammar, validator, engine or verifier change.
+**Status:** confirmed.
+
+**Before.** A strict burden that is `pending` with no trigger (`triggered_by`) is not in force
+in the engine until something activates it, for example an `effect activate`. Before that its
+holder's act discharges nothing and it does not stop the clock. Both model builders start it
+as in force, so the status route answered `compelled: true` for a burden that may never be
+activated. The strict and eventual modes and `triggered_by` are constructs of this language,
+not terms of the standard.
+
+**Now.** When the computed answer is true, the burden is strict, pending with no trigger at the
+start and not discharged yet, the route answers `compelled: null`, status "activation of the
+burden: not modelled", in both modes.
+- In `mode=spec` the start is the declared state. In `mode=hybrid` it is the live state: once
+  the burden is active the computed answer is given, and a strict burden that an act suspends
+  (`effect pend`) is withheld too.
+- A burden that a violation response creates is granted in its declared state, so one declared
+  pending with no trigger is withheld as well.
+- With a trigger nothing changes: the model waits for the event, as the engine does.
+- It is the last case checked, so no existing status text changes. A burden that an action
+  also declares violated keeps the text of 2.7.1-1.
+- A computed `false` stays, `detectable`, the paths and the recommended action stay as
+  computed, and a burden already discharged keeps its answer. Standing and eventual burdens
+  are unchanged.
+
+**Consequences.** No answer changes in the scenarios the API ships with: every pending burden
+with no trigger in them is eventual.
+
+**Not done.**
+- An eventual burden beside such a strict one is not covered: the model's time stops, the
+  engine's does not, so the eventual one can be `compelled: true` and then be violated. The
+  rule for a strict burden on offer, superseded or lapsed (2.6.0-7, "time passing beside a
+  strict duty not in force: not modelled") covers the same gap and could take this state too.
+- An eventual burden that is itself pending with no trigger can be `compelled: true` beside a
+  strict burden in force that is never done, although no act discharges it.
+- The model still reads the burden as in force, and `check_obligation()` still says true. Once
+  the deadline has passed, hybrid mode computes `false`, with a violation the engine never
+  records.
+
+The finding "A strict pending burden is read as in force" in `docs/CONCEPTS_INDEX.md` stays
+open for these.
+
+**Parity.** Row R37 of `docs/ENGINE_VERIFIER_PARITY.md` updated.
+
+**Files changed:** `toolchain/el_api.py`, `tests/test_status_withheld_true.py`,
+`docs/DSL_TOOLCHAIN_REFERENCE.md`, `docs/ENGINE_VERIFIER_PARITY.md`,
+`docs/CONCEPTS_INDEX.md`, `docs/el_grammar_amendments.md`, `CHANGELOG.md`, and the repository
+context file.
+
+**Verification:** 28 new test cases. Full suite: 2791 passed, 1 skipped, 1 deselected,
+1 xfailed.

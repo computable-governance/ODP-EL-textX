@@ -1,6 +1,7 @@
 """
-2.6.0-7, 2.6.0-8, the declared strict duty and the duty beside it — answers the status route withholds because
-the model cannot support them (parity rows R37, R38 and R8).
+2.6.0-7, 2.6.0-8, the declared strict duty, the duty beside it and the strict pending duty —
+answers the status route withholds because the model cannot support them (parity rows R37,
+R38 and R8).
 
 2.6.0-7, a computed `compelled: true` becomes null:
 - a duty only on offer (nobody has to claim it);
@@ -20,6 +21,10 @@ has no step for the declaration.
 An eventual duty beside such a strict one: a computed `compelled: true` becomes null too.
 The strict duty stops the model's time; in the engine the declaration lets time pass again,
 and the eventual duty can be violated.
+
+A strict duty that is pending with no trigger (`triggered_by`): a computed
+`compelled: true` becomes null too. The model reads it as in force; in the engine it is not
+in force until something activates it, and no act discharges it before.
 
 A computed `false` always stays. Each case is checked against the engine, and controls
 show that a right `true` is still given.
@@ -42,6 +47,7 @@ ALTERNATIVE = "alternative duty done first: not modelled"
 CLOSED = "superseded or lapsed duty: not modelled"
 DECLARED = "violation declaration of the burden: not modelled"
 AFTER = "time passing after a strict duty is declared violated: not modelled"
+ACTIVATION = "activation of the burden: not modelled"
 K = 12
 
 
@@ -613,6 +619,199 @@ def test_beside_a_declared_strict_duty_only_compelled_and_status_change(
     assert km.check_obligation("other").satisfied
 
 
+# ── A strict duty that is pending with no trigger ─────────────────────────────
+
+# Worker owes `work`. Boss's `start` can activate it; Boss also owes `other`.
+_PENDING_SPEC = """
+enterprise specification PendingDuty
+party Worker
+party Boss
+party Judge
+permit judgePass {{ state: active }}
+permit workPass {{ state: active {pass_limit} }}
+burden work {{ {work} }}
+burden other {{ for_action: "file" state: {other_state} deadline: "24 minutes"
+               discharge_mode: strict }}
+{origin}
+commitment cO {{ by: Boss obligation: "File" creates_burden: other }}
+{extra}
+community Office {{
+    objective: "The work is done" {satisfaction}
+    {event}
+    Worker fills worker
+    Boss fills boss
+    Judge fills judge
+    role worker {{ action doWork {{ actor: worker {gate} }} }}
+    role boss {{
+        action start {{ actor: boss {start} }}
+        action file {{ actor: boss {file_effect} }}
+    }}
+    role judge {{ action callLate {{ actor: judge requires_permit judgePass {declares} }} }}
+}}
+"""
+OWED = (("work", "Worker"),)
+
+
+def _pending(state="pending", trigger="", mode="strict", work=None, **over):
+    parts = dict(
+        work=work or f'for_action: "doWork" state: {state} {DUE} {trigger} discharge_mode: {mode}',
+        other_state="active", pass_limit="",
+        origin='commitment cW { by: Worker obligation: "Do the work" creates_burden: work }',
+        extra="", satisfaction="", event="", gate="", start="effect activate work",
+        file_effect="", declares="")
+    return _PENDING_SPEC.format(**{**parts, **over})
+
+
+def _act_discharges_nothing(rt):
+    """The holder's act is accepted, and the duty stays pending."""
+    record = rt.advance("doWork", "Worker")
+    assert record.outcome == "ok" and record.discharged == ()
+    assert _state(rt, "work") == "pending"
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_a_strict_pending_duty_with_no_trigger(load, mode):
+    rt = load(_pending(), OWED)
+    assert _answers("work", mode) == (None, True, ACTIVATION)
+    # The engine shows that a true would have been wrong: the act discharges nothing, the
+    # clock runs, and the duty is still not in force after its time.
+    _act_discharges_nothing(rt)
+    assert _answers("work", mode) == (None, True, ACTIVATION)
+    assert _late(rt, 60) == ()
+    assert _state(rt, "work") == "pending"
+
+
+def test_a_strict_pending_duty_after_its_time(load):
+    # The model can then violate it, which the engine does not. A computed false stays.
+    rt = load(_pending(), OWED)
+    assert _late(rt, 60) == ()
+    assert _answers("work") == (False, True, None)
+    assert _answers("work", "spec") == (None, True, ACTIVATION)
+
+
+def test_a_strict_pending_duty_once_activated_and_once_done(load):
+    rt = load(_pending(), OWED)
+    assert rt.advance("start", "Boss").outcome == "ok"
+    assert _state(rt, "work") == "active"
+    assert _answers("work") == (True, True, None)
+    # mode=spec answers from the specification's start, whatever has happened since.
+    assert _answers("work", "spec") == (None, True, ACTIVATION)
+    assert rt.advance_clock(60).outcome == "blocked"      # now it does stop the clock
+    assert rt.advance("doWork", "Worker").discharged == ("work",)
+    assert _answers("work") == (True, True, None)
+    assert _answers("work", "spec") == (None, True, ACTIVATION)
+
+
+def test_a_strict_duty_an_act_suspends(load):
+    # Declared active, so mode=spec keeps its answer. Boss's act discharges `other`, which
+    # the strict guard allows, and suspends `work`; the live state is then pending.
+    rt = load(_pending(state="active", file_effect="effect pend work"),
+              OWED + (("other", "Boss"),))
+    assert _answers("work") == (True, True, None)
+    assert rt.advance("file", "Boss").outcome == "ok"
+    assert _answers("work") == (None, True, ACTIVATION)
+    assert _answers("work", "spec") == (True, True, None)
+    _act_discharges_nothing(rt)
+
+
+def test_a_strict_pending_duty_a_response_creates(load):
+    # The response grants it in its declared state, so it is not in force then either.
+    origin = """
+burden first { for_action: "doFirst" state: active deadline: "12 minutes" discharge_mode: eventual }
+commitment c1 { by: Worker obligation: "First" creates_burden: first }
+violation_response r1 { on_violation_of: first obligates: Worker response_kind: remediate
+                        creates_burden: work }
+"""
+    rt = load(_pending(origin=origin), (("first", "Worker"),))
+    assert _answers("work", "spec") == (None, True, ACTIVATION)
+    assert _late(rt, 12) == ("first",)
+    rt.fire_violation_responses()
+    assert _answers("work") == (None, True, ACTIVATION)
+    _act_discharges_nothing(rt)
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_control_a_strict_duty_in_force_with_no_trigger(load, mode):
+    rt = load(_pending(state="active"), OWED)
+    assert _answers("work", mode) == (True, True, None)
+    assert rt.advance("doWork", "Worker").discharged == ("work",)
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_control_a_strict_pending_duty_with_a_trigger(load, mode):
+    # The model waits for the event, as the engine does, and says what holds after it.
+    rt = load(_pending(trigger="triggered_by: go", event="event go", start="emits: go"), OWED)
+    assert _answers("work", mode) == (True, True, None)
+    assert _status("work", mode).modal_operator == "AG(pending→AF)"
+    rt.advance("start", "Boss")
+    assert _state(rt, "work") == "active"
+    assert _answers("work", mode) == (True, True, None)
+    assert rt.advance("doWork", "Worker").discharged == ("work",)
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_control_a_strict_pending_duty_whose_trigger_nobody_emits(load, mode):
+    load(_pending(trigger="triggered_by: go", event="event go"), OWED)
+    assert _answers("work", mode) == (False, False, "not triggered within horizon")
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_control_an_eventual_pending_duty(load, mode):
+    load(_pending(mode="eventual"), OWED)
+    assert _answers("work", mode) == (False, True, None)
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_a_right_false_stays_on_a_strict_pending_duty(load, mode):
+    load(_pending(gate="requires_permit workPass"), OWED)   # nobody holds the permit
+    assert _answers("work", mode) == (False, False, None)
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_a_standing_pending_duty_is_unchanged(load, mode):
+    load(_pending(work='standing keeps: "cover" >= 5 ends_at: 2027-11-30 state: pending'), OWED)
+    assert _answers("work", mode) == (None, None, "standing duty: not modelled")
+
+
+@pytest.mark.parametrize("over, grants, text", [
+    ({"declares": DECLARES}, OWED, DECLARED),
+    ({"other_state": "claimable"}, OWED + (("other", "Boss"),), CLOCK),
+    ({"pass_limit": 'deadline: "30 days"', "gate": "requires_permit workPass"},
+     OWED + (("workPass", "Worker"),), "permit time limit: not modelled"),
+], ids=["declared", "strict-offer-beside", "timed-permit"])
+@pytest.mark.parametrize("mode", MODES)
+def test_a_strict_pending_duty_an_earlier_reason_keeps_its_text(load, mode, over, grants, text):
+    load(_pending(**over), grants)
+    compelled, _, status = _answers("work", mode)
+    assert (compelled, status) == (None, text)
+
+
+def test_a_strict_pending_duty_with_an_open_alternative_keeps_that_text(load):
+    # Hybrid only: mode=spec computes a false here.
+    load(_pending(extra="token_group pool { member: work member: other }", satisfaction=ANY),
+         OWED + (("other", "Boss"),))
+    assert _answers("work") == (None, True, ALTERNATIVE)
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_a_strict_pending_duty_only_compelled_and_status_change(load, monkeypatch, mode):
+    rt = load(_pending(), OWED)
+    now = _status("work", mode).model_dump()
+    advice = _quiet(el_api.get_recommended_action, "Office")
+    monkeypatch.setattr(el_api, "_true_withheld", lambda *args: None)
+    before = _status("work", mode).model_dump()
+    assert (before.pop("compelled"), before.pop("status")) == (True, None)
+    assert (now.pop("compelled"), now.pop("status")) == (None, ACTIVATION)
+    assert now == before
+    assert now["detectable"] and now["witness_path"] and now["counterexample_path"] is None
+    assert _quiet(el_api.get_recommended_action, "Office") == advice
+    # The verifier itself still answers true.
+    km = (_quiet(build_kripke_from_runtime, rt, horizon=10, deadline_scale=K)
+          if mode == "hybrid"
+          else _quiet(build_kripke_model, rt._spec, horizon=10, deadline_scale=K))
+    assert km.check_obligation("work").satisfied
+
+
 # ── The shipped scenarios ─────────────────────────────────────────────────────
 
 def _build_once_per_scenario(monkeypatch, name):
@@ -647,3 +846,25 @@ def test_shipped_scenarios_withheld_because_of_a_declaration(monkeypatch):
                                for mode in MODES}
     # The eventual duties beside it are `compelled: false` already.
     assert found[AFTER] == set()
+
+
+def test_shipped_scenarios_withheld_because_the_duty_is_not_activated(monkeypatch):
+    _build_once_per_scenario(monkeypatch, "build_kripke_model")
+    _build_once_per_scenario(monkeypatch, "build_kripke_from_runtime")
+    found, pending = set(), set()
+    for scenario in el_api._SCENARIO_BUILDERS:
+        rt = _quiet(el_api._new_runtime, scenario)
+        monkeypatch.setattr(el_api, "_active_scenario", scenario)
+        monkeypatch.setattr(el_api, "_runtime", rt)
+        declared = {el.name: el for el in rt._spec.elements
+                    if type(el).__name__ == "DeonticToken" and el.kind == "burden"}
+        live = {t.token_name: t for t in rt.current_state().tokens if t.kind == "burden"}
+        for mode, duties in (("spec", declared), ("hybrid", live)):
+            for name, duty in duties.items():
+                if _status(name, mode).status == ACTIVATION:
+                    found.add((scenario, mode, name))
+                if duty.state == "pending" and not declared[name].triggered_by:
+                    pending.add((scenario, mode, name, duty.discharge_mode or "eventual"))
+    assert found == set()
+    # Why: every pending duty with no trigger in them is eventual.
+    assert {mode for *_, mode in pending} == {"eventual"}
