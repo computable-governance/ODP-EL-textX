@@ -548,7 +548,7 @@ class ObligationStatusResponse(BaseModel):
     # 2.6.0-6 to 2.6.0-8: null in the cases of _reported_answers() (R36 to R38);
     # `detectable` can be null there too.
     # Null too, when computed true, for a strict burden that an action can declare
-    # violated (R8).
+    # violated, and for an eventual burden beside such a strict one (R8).
     compelled: Optional[bool]     # AF satisfied — architecturally guaranteed
     detectable: Optional[bool]    # EF satisfied — possible on at least one path
     # AM-104: which property `compelled` reports — "AF" from w0, or
@@ -562,8 +562,9 @@ class ObligationStatusResponse(BaseModel):
     # modelled" (2.1.0-20), "permit time limit: not modelled" (2.5.0-1),
     # "permit suspension or expiry by a response: not modelled" (2.5.0-2), one
     # of the five *_NOT_MODELLED texts of 2.6.0-6 to 2.6.0-8 (the one for a
-    # superseded or lapsed burden is also set when only `detectable` is null) or
-    # "violation declaration of the burden: not modelled" (R8).
+    # superseded or lapsed burden is also set when only `detectable` is null),
+    # "violation declaration of the burden: not modelled" (R8) or "time passing
+    # after a strict duty is declared violated: not modelled" (R8).
     status: Optional[str] = None
     horizon: int                  # AM-104: steps explored beyond the anchored world
     # AM-110: deadline scale factor k the model was built with (1 = unscaled;
@@ -1042,7 +1043,12 @@ def get_objective_reachable(community_name: str) -> ObjectiveReachableResponse:
         "the specification declares violated (declares_violation_of), in both "
         "modes and whether or not the declaration would be accepted now "
         "('violation declaration of the burden: not modelled'): the model has "
-        "no step for a declaration. A computed false stays, a burden already "
+        "no step for a declaration. It is null as well for an eventual burden "
+        "beside such a strict burden that is neither discharged nor violated "
+        "yet ('time passing after a strict duty is declared violated: not "
+        "modelled'): the strict burden stops the model's time, but a "
+        "declaration lets time pass again, so the eventual burden can be "
+        "violated. In both cases a computed false stays, a burden already "
         "discharged keeps its answer, and 'detectable' and the paths stay as "
         "computed."
     ),
@@ -1119,8 +1125,8 @@ def get_obligation_status(
     # is withheld for such a burden. 2.5.0-2: likewise for a permit a violation
     # response suspends or expires (parity row R31). 2.6.0-6 to 2.6.0-8: further
     # cases, two of which withhold `detectable` too (R36 to R38), and a
-    # strict burden that an action can declare violated (R8). Everything else
-    # stays as computed.
+    # strict burden that an action can declare violated, or an eventual one
+    # beside it (R8). Everything else stays as computed.
     compelled, detectable, withheld = _reported_answers(
         source_spec, km, token_name,
         _runtime.current_state().tokens if mode == "hybrid" else None,
@@ -1586,6 +1592,8 @@ STRICT_CLOCK_NOT_MODELLED = "time passing beside a strict duty not in force: not
 ALTERNATIVE_NOT_MODELLED = "alternative duty done first: not modelled"  # 2.6.0-7
 CLOSED_DUTY_NOT_MODELLED = "superseded or lapsed duty: not modelled"  # 2.6.0-8
 DECLARED_VIOLATION_NOT_MODELLED = "violation declaration of the burden: not modelled"  # parity row R8
+TIME_AFTER_DECLARATION_NOT_MODELLED = (
+    "time passing after a strict duty is declared violated: not modelled")  # parity row R8
 CLOSED_STATES = ("superseded", "lapsed")
 
 
@@ -1692,7 +1700,7 @@ def _start_states(spec, live) -> Dict[str, Tuple[str, str]]:
 
 def _true_withheld(spec, km, name: str, states: Dict[str, Tuple[str, str]]) -> Optional[str]:
     """2.6.0-7 (parity row R37): why a computed `compelled: true` proves
-    nothing, or None. Four cases, all for a burden not discharged yet:
+    nothing, or None. Five cases, all for a burden not discharged yet:
 
     - it is only on offer: the model may treat it as taken, and nobody has to
       claim it;
@@ -1704,8 +1712,17 @@ def _true_withheld(spec, km, name: str, states: Dict[str, Tuple[str, str]]) -> O
     - it is strict and some action in the specification declares it violated
       (`declares_violation_of`, parity row R8). The model has no step for a
       declaration. Whether the engine would accept the declaration today does
-      not matter, since permits and role fillers can change. Last, so that the
-      texts above keep their precedence."""
+      not matter, since permits and role fillers can change;
+    - it is eventual, and beside it is a strict burden that some action declares
+      violated, not done and not violated yet (R8 too). In the model a strict
+      burden that is not done stops time. In the engine the declaration ends
+      that, time passes again, and the eventual burden can be violated. The
+      strict one counts while it waits for its event, and before the violation
+      response that creates it has fired: so it is read from the model's start,
+      not from `states`. On offer, superseded or lapsed, it belongs to the
+      second case.
+
+    The last two come last, so that the texts above keep their precedence."""
     start = km.initial.obligation_dict()
     if start.get(name) == ObligationState.DISCHARGED:
         return None
@@ -1723,8 +1740,15 @@ def _true_withheld(spec, km, name: str, states: Dict[str, Tuple[str, str]]) -> O
                 and states.get(other, ("active", ""))[0] in ("active", "pending", "claimable")
                 for other in members):
             return ALTERNATIVE_NOT_MODELLED
-    if states[name][1] == "strict" and name in _declaration_actions(spec):
+    declared = _declaration_actions(spec)
+    if states[name][1] == "strict" and name in declared:
         return DECLARED_VIOLATION_NOT_MODELLED
+    if states[name][1] != "strict" and any(
+            state in (ObligationState.PENDING, ObligationState.WAITING)
+            and km.obligation_descriptors[other].discharge_mode == "strict"
+            and states.get(other, ("", ""))[0] not in ("claimable",) + CLOSED_STATES
+            for other, state in start.items() if other in declared):
+        return TIME_AFTER_DECLARATION_NOT_MODELLED
     return None
 
 

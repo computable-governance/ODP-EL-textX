@@ -13964,3 +13964,50 @@ and the repository context file.
 
 **Verification:** 27 new test cases. Full suite: 2724 passed, 1 skipped, 1 deselected,
 1 xfailed.
+
+## 2.7.1-2 (eventual duty beside a declared duty)
+
+**Type:** status route change; no grammar, validator, engine or verifier change.
+**Status:** confirmed.
+
+**Before.** 2.7.1-1 left one case open. In the model a strict burden that is not done stops
+time, so an eventual burden beside it never reaches its deadline, and the status route could
+answer `compelled: true` for it. In the engine an authorised party can declare the strict
+burden violated (`declares_violation_of`, a declaration, §6.6.5). Time then passes again and
+the eventual burden can be violated. Seen with a strict burden whose action needs a permit
+nobody holds. The strict and eventual modes and that clause are constructs of this language,
+not terms of the standard.
+
+**Now.** When the computed answer is true, the burden is eventual and not discharged yet, and
+beside it is a strict burden that some action in the specification declares violated and that
+is neither discharged nor violated at the model's start, the route answers `compelled: null`,
+status "time passing after a strict duty is declared violated: not modelled", in both modes.
+- The strict burden counts while it waits for its event, and before the violation response
+  that creates it has fired. In both cases the model already lets it stop time later.
+- A strict burden on offer, superseded or lapsed keeps the text it had, "time passing beside
+  a strict duty not in force: not modelled".
+- As in 2.7.1-1, the specification is read for the declaration, not the state: the answer is
+  also withheld where the engine would refuse the declaration today.
+- It is the last case checked, so no existing status text changes.
+- A computed `false` stays, `detectable`, the paths and the recommended action stay as
+  computed, and a burden already discharged keeps its answer. Strict and standing burdens are
+  unchanged. Once the strict burden is discharged or violated, the computed answer is given.
+
+**Consequences.** No answer changes in the scenarios the API ships with. The rule is cautious:
+it also withholds a right `true` where another strict burden, which no action declares
+violated, would still stop time after the declaration.
+
+**Not done.** The model still has no declaration step, and `check_obligation()` still says
+true. A strict burden declared `pending` with no trigger is still read as in force (see "A
+strict pending burden is read as in force" in `docs/CONCEPTS_INDEX.md`), so an eventual burden
+beside one that no action declares violated can still be `compelled: true`.
+
+**Parity.** Row R8 of `docs/ENGINE_VERIFIER_PARITY.md` updated.
+
+**Files changed:** `toolchain/el_api.py`, `tests/test_status_withheld_true.py`,
+`docs/DSL_TOOLCHAIN_REFERENCE.md`, `docs/ENGINE_VERIFIER_PARITY.md`,
+`docs/CONCEPTS_INDEX.md`, `docs/el_grammar_amendments.md`, `CHANGELOG.md`, and the repository
+context file.
+
+**Verification:** 39 new test cases. Full suite: 2763 passed, 1 skipped, 1 deselected,
+1 xfailed.

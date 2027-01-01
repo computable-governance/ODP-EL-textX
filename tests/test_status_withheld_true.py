@@ -1,5 +1,5 @@
 """
-2.6.0-7, 2.6.0-8 and the declared strict duty — answers the status route withholds because
+2.6.0-7, 2.6.0-8, the declared strict duty and the duty beside it — answers the status route withholds because
 the model cannot support them (parity rows R37, R38 and R8).
 
 2.6.0-7, a computed `compelled: true` becomes null:
@@ -16,6 +16,10 @@ lets nobody discharge it.
 The declared strict duty: a computed `compelled: true` becomes null for a strict duty that
 some action in the specification declares violated (`declares_violation_of`). The model
 has no step for the declaration.
+
+An eventual duty beside such a strict one: a computed `compelled: true` becomes null too.
+The strict duty stops the model's time; in the engine the declaration lets time pass again,
+and the eventual duty can be violated.
 
 A computed `false` always stays. Each case is checked against the engine, and controls
 show that a right `true` is still given.
@@ -37,6 +41,7 @@ CLOCK = "time passing beside a strict duty not in force: not modelled"
 ALTERNATIVE = "alternative duty done first: not modelled"
 CLOSED = "superseded or lapsed duty: not modelled"
 DECLARED = "violation declaration of the burden: not modelled"
+AFTER = "time passing after a strict duty is declared violated: not modelled"
 K = 12
 
 
@@ -375,6 +380,241 @@ def test_only_compelled_and_status_change(load, monkeypatch, mode):
     assert km.check_obligation("work").satisfied
 
 
+# ── An eventual duty beside a strict duty that an action declares violated ────
+
+# Worker owes `work`, strict, and nobody holds workPass, so it is never done and stops
+# time. Clerk's `other` is eventual and due after 24 minutes. Judge may declare `work`
+# violated. `hold`, if added, is strict, never done, and no action declares it.
+_BESIDE_SPEC = """
+enterprise specification BesideADeclaredDuty
+party Worker
+party Clerk
+party Judge
+permit judgePass {{ state: active }}
+permit workPass {{ state: active }}
+permit holdPass {{ state: active }}
+burden work {{ {work} }}
+burden other {{ {other} }}
+{origin}
+commitment cO {{ by: Clerk obligation: "File" creates_burden: other }}
+{extra}
+community Office {{
+    objective: "The work is done" {satisfaction}
+    {event}
+    Worker fills worker
+    Clerk fills clerk
+    {fills}
+    role worker {{ action doWork {{ actor: worker requires_permit workPass }} }}
+    role clerk {{
+        action file {{ actor: clerk }}
+        action doHold {{ actor: clerk requires_permit holdPass }}
+        {start}
+    }}
+    role judge {{ action callLate {{ actor: judge requires_permit judgePass {declares} }} }}
+}}
+"""
+HOLD = """
+burden hold {{ for_action: "doHold" state: {state} deadline: "60 minutes" discharge_mode: strict }}
+commitment cH {{ by: Clerk obligation: "Hold" creates_burden: hold }}
+"""
+BESIDE = (("work", "Worker"), ("other", "Clerk"), ("judgePass", "Judge"))
+HOLDING = BESIDE + (("hold", "Clerk"),)
+
+
+def _beside(work_state="state: active", deadline=DUE, work_mode="strict",
+            other_state="state: active", other_mode="eventual", **over):
+    parts = dict(
+        work=f'for_action: "doWork" {work_state} {deadline} discharge_mode: {work_mode}',
+        other=f'for_action: "file" {other_state} deadline: "24 minutes" '
+              f'discharge_mode: {other_mode}',
+        origin='commitment cW { by: Worker obligation: "Do the work" creates_burden: work }',
+        extra="", satisfaction="", event="", fills="Judge fills judge", start="",
+        declares=DECLARES)
+    return _BESIDE_SPEC.format(**{**parts, **over})
+
+
+def _declare(rt):
+    return rt.declare_violation("work", "Judge", at_tick=60)
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_an_eventual_duty_beside_a_declared_strict_one(load, mode):
+    rt = load(_beside(), BESIDE)
+    assert _answers("other", mode) == (None, True, AFTER)
+    # The engine shows that a true would have been wrong.
+    assert rt.advance_clock(24).outcome == "blocked"
+    assert _declare(rt).outcome == "violation"
+    assert _late(rt) == ("other",)
+
+
+def test_beside_a_declared_strict_duty_after_the_declaration(load):
+    rt = load(_beside(), BESIDE)
+    _declare(rt)
+    assert _state(rt, "work") == "violated"
+    assert _answers("other") == (False, True, None)     # time passes: a right false
+    assert _answers("other", "spec") == (None, True, AFTER)
+
+
+def test_beside_a_declared_strict_duty_once_done(load):
+    rt = load(_beside(), BESIDE + (("workPass", "Worker"),))
+    assert rt.advance("doWork", "Worker").discharged == ("work",)
+    assert _answers("other") == (False, True, None)
+    assert _answers("other", "spec") == (None, True, AFTER)
+
+
+@pytest.mark.parametrize("grants, settle", [
+    (HOLDING, _declare),
+    (HOLDING + (("workPass", "Worker"),), lambda rt: rt.advance("doWork", "Worker")),
+], ids=["violated", "done"])
+def test_a_right_true_is_given_again_once_the_declared_duty_is_settled(load, grants, settle):
+    # `hold` still stops time in the engine and in the model.
+    rt = load(_beside(extra=HOLD.format(state="active")), grants)
+    assert _answers("other") == (None, True, AFTER)
+    settle(rt)
+    assert _state(rt, "work") in ("violated", "discharged")
+    assert _answers("other") == (True, True, None)
+    assert rt.advance_clock(24).outcome == "blocked"
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_beside_a_declared_strict_duty_waiting_for_its_event(load, mode):
+    text = _beside(event="event go", start="action start { actor: clerk emits: go }",
+                   work=f'for_action: "doWork" state: pending {DUE} triggered_by: go '
+                        'discharge_mode: strict',
+                   other='for_action: "file" state: pending deadline: "24 minutes" '
+                         'triggered_by: go discharge_mode: eventual')
+    rt = load(text, BESIDE)
+    assert _answers("other", mode) == (None, True, AFTER)
+    assert rt.advance("start", "Clerk").outcome == "ok"
+    assert _state(rt, "work") == _state(rt, "other") == "active"
+    assert _answers("other", mode) == (None, True, AFTER)
+    assert rt.declare_violation("work", "Judge", at_tick=100).outcome == "violation"
+    assert _late(rt) == ("other",)
+
+
+def test_beside_a_declared_strict_duty_a_response_is_about_to_create(load):
+    # `first` is violated and the response has not fired yet: the model already counts
+    # `work`, and the engine holds no copy of it.
+    origin = """
+burden first { for_action: "doFirst" state: active deadline: "12 minutes" discharge_mode: eventual }
+commitment c1 { by: Worker obligation: "First" creates_burden: first }
+violation_response r1 { on_violation_of: first obligates: Worker response_kind: remediate
+                        creates_burden: work }
+"""
+    rt = load(_beside(origin=origin), (("first", "Worker"),) + BESIDE[1:])
+    assert _late(rt, 12) == ("first",)
+    assert "work" not in {t.token_name for t in rt.current_state().tokens}
+    assert _answers("other") == (None, True, AFTER)
+    rt.fire_violation_responses()
+    assert _answers("other") == (None, True, AFTER)
+    assert rt.declare_violation("work", "Judge", at_tick=100).outcome == "violation"
+    assert _late(rt) == ("other",)
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_control_beside_a_strict_duty_no_action_declares(load, mode):
+    rt = load(_beside(declares=""), BESIDE)
+    assert _answers("other", mode) == (True, True, None)
+    assert _declare(rt).outcome == "blocked"
+    assert rt.advance_clock(24).outcome == "blocked"
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_control_no_strict_duty_beside(load, mode):
+    rt = load(_beside(work_mode="eventual"), BESIDE)
+    assert _answers("other", mode) == (False, True, None)
+    assert _late(rt) == ("other",)
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_control_a_strict_duty_beside_a_declared_one(load, mode):
+    # `other` is strict here: it stops time itself, also after the declaration.
+    rt = load(_beside(other_mode="strict"), BESIDE)
+    assert _answers("other", mode) == (True, True, None)
+    _declare(rt)
+    assert rt.advance_clock(24).outcome == "blocked"
+
+
+def test_a_right_false_stays_beside_a_declared_strict_duty(load):
+    # Worker can do the work here, and then time passes.
+    load(_beside(), BESIDE + (("workPass", "Worker"),))
+    assert _answers("other") == (False, True, None)
+
+
+def test_an_eventual_duty_already_done_keeps_its_answer(load):
+    rt = load(_beside(), BESIDE)
+    assert rt.advance("file", "Clerk").discharged == ("other",)
+    assert _answers("other") == (True, True, None)
+
+
+@pytest.mark.parametrize("over, grants, reason", [
+    ({}, BESIDE[:2], "required permit 'judgePass' not held"),
+    ({"fills": ""}, BESIDE, "does not fill role 'judge'"),
+    ({"deadline": 'deadline: "by 2027-11-30"'}, BESIDE, "no deadline with an elapsed-time"),
+    ({"deadline": ""}, BESIDE, "no deadline with an elapsed-time"),
+], ids=["permit-not-held", "role-not-filled", "date-deadline", "no-deadline"])
+@pytest.mark.parametrize("mode", MODES)
+def test_withheld_beside_also_where_the_engine_refuses_the_declaration_today(
+        load, mode, over, grants, reason):
+    rt = load(_beside(**over), grants)
+    record = rt.declare_violation("work", "Judge", at_tick=10**6)
+    assert record.outcome == "blocked" and reason in record.reason
+    assert _answers("other", mode) == (None, True, AFTER)
+
+
+STANDING = 'standing keeps: "cover" >= 5 ends_at: 2027-11-30 state: active'
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_a_standing_duty_beside_a_declared_strict_one_is_unchanged(load, mode):
+    load(_beside(other=STANDING), BESIDE)
+    assert _answers("other", mode) == (None, None, "standing duty: not modelled")
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_an_eventual_duty_beside_a_standing_one_is_unchanged(load, mode):
+    # `hold` stops time, so a true is right; the standing duty is not a strict one.
+    rt = load(_beside(work=STANDING, extra=HOLD.format(state="active")), HOLDING)
+    assert _answers("other", mode) == (True, True, None)
+    assert rt.advance_clock(24).outcome == "blocked"
+
+
+@pytest.mark.parametrize("over, grants, text", [
+    ({"other_state": "state: claimable"}, BESIDE, CLAIM),
+    ({"work_state": "state: claimable"}, BESIDE, CLOCK),
+    ({"extra": HOLD.format(state="claimable")}, HOLDING, CLOCK),
+    ({"extra": HOLD.format(state="active") + "token_group pool { member: other member: hold }",
+      "satisfaction": ANY}, HOLDING, ALTERNATIVE),
+], ids=["on-offer-itself", "declared-duty-on-offer", "another-strict-offer", "alternative-open"])
+@pytest.mark.parametrize("mode", MODES)
+def test_beside_a_declared_strict_duty_an_earlier_reason_keeps_its_text(
+        load, mode, over, grants, text):
+    load(_beside(**over), grants)
+    assert _answers("other", mode) == (None, True, text)
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_beside_a_declared_strict_duty_only_compelled_and_status_change(
+        load, monkeypatch, mode):
+    rt = load(_beside(), BESIDE)
+    now = _status("other", mode).model_dump()
+    advice = _quiet(el_api.get_recommended_action, "Office")
+    monkeypatch.setattr(el_api, "_declaration_actions", lambda spec: {})
+    before = _status("other", mode).model_dump()
+    assert (before.pop("compelled"), before.pop("status")) == (True, None)
+    assert (now.pop("compelled"), now.pop("status")) == (None, AFTER)
+    assert now == before
+    assert now["detectable"] and now["witness_path"] and now["counterexample_path"] is None
+    assert _quiet(el_api.get_recommended_action, "Office") == advice
+    # The verifier itself still answers true.
+    km = (_quiet(build_kripke_from_runtime, rt, horizon=10, deadline_scale=K)
+          if mode == "hybrid"
+          else _quiet(build_kripke_model, rt._spec, horizon=10, deadline_scale=K))
+    assert km.check_obligation("other").satisfied
+
+
+# ── The shipped scenarios ─────────────────────────────────────────────────────
+
 def _build_once_per_scenario(monkeypatch, name):
     """The route builds the model again for each duty asked about; keep the first."""
     build, models = getattr(el_api, name), {}
@@ -386,10 +626,10 @@ def _build_once_per_scenario(monkeypatch, name):
     monkeypatch.setattr(el_api, name, once)
 
 
-def test_shipped_scenarios_withheld_for_this_reason(monkeypatch):
+def test_shipped_scenarios_withheld_because_of_a_declaration(monkeypatch):
     _build_once_per_scenario(monkeypatch, "build_kripke_model")
     _build_once_per_scenario(monkeypatch, "build_kripke_from_runtime")
-    found = set()
+    found = {DECLARED: set(), AFTER: set()}
     for scenario in el_api._SCENARIO_BUILDERS:
         rt = _quiet(el_api._new_runtime, scenario)
         monkeypatch.setattr(el_api, "_active_scenario", scenario)
@@ -400,8 +640,10 @@ def test_shipped_scenarios_withheld_for_this_reason(monkeypatch):
                      if type(el).__name__ == "DeonticToken" and el.kind == "burden"},
         }
         for mode in MODES:
-            found |= {(scenario, mode, name) for name in names[mode]
-                      if _status(name, mode).status == DECLARED}
-    assert found == {(scenario, mode, "refusalRecordBurden")
-                     for scenario in ("external_agent_access", "public_data_portal")
-                     for mode in MODES}
+            for name in names[mode]:
+                found.get(_status(name, mode).status, set()).add((scenario, mode, name))
+    assert found[DECLARED] == {(scenario, mode, "refusalRecordBurden")
+                               for scenario in ("external_agent_access", "public_data_portal")
+                               for mode in MODES}
+    # The eventual duties beside it are `compelled: false` already.
+    assert found[AFTER] == set()

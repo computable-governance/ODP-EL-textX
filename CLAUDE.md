@@ -309,7 +309,7 @@ route withholds both answers. Then 2.6.0-7: the status route withholds
 an open alternative. Then 2.6.0-8: it withholds a true answer on a superseded
 or lapsed burden. All of 2.6.0-N is in release 2.7.0. Then 2.7.1-1: it
 withholds `compelled: true` for a strict burden that some action declares
-violated.
+violated. Then 2.7.1-2: also for an eventual burden beside such a strict one.
 
 ### 5.7 Role fulfilment (AM-114)
 `obj fills role` in a Community or Federation body (§7.8.2; the AM-40
@@ -341,7 +341,9 @@ It ends a Step 3.5 freeze, fires no response (call
 `fire_violation_responses()` next) and stays outside the Kripke model
 (T5 skips it; AF for strict burdens unchanged, so `check_obligation()` still
 says true, while the status route answers `compelled: null` for such a
-burden, 2.7.1-1, parity row R8). ViolationResponse
+burden, 2.7.1-1, and for an eventual burden beside such a strict one until
+the strict one is discharged or violated, 2.7.1-2; parity row R8).
+ViolationResponse
 `creates_burden_for_role: <Role>` grants to the role's fillers;
 `revokes: <Authorization>` (one per line) lists what it withdraws
 (V-NEW-23). `suspends: <Authorization>` and `expires: <Authorization>`

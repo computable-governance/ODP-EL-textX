@@ -6360,11 +6360,18 @@ declares violated: `compelled: null`, status "violation declaration of the
 burden: not modelled", in both modes (parity row R8). In the shipped API
 scenarios this is `refusalRecordBurden` in both terms-of-engagement
 scenarios. The finding stays open: the model still has no declaration step,
-`check_obligation()` still says true, and an eventual burden beside such a
-strict one is not covered. Seen when the strict burden's action needs a
-permit nobody holds: the eventual burden is `compelled: true` in both
-modes, but once the strict one is declared violated, time passes and the
-eventual one is violated.
+and `check_obligation()` still says true. An eventual burden beside such a
+strict one was not covered (changed by 2.7.1-2, below).
+
+**Update (2.7.1-2).** The status route now also withholds a computed
+`compelled: true` for an eventual burden beside such a strict one, until the
+strict one is discharged or violated: `compelled: null`, status "time passing
+after a strict duty is declared violated: not modelled", in both modes (parity
+row R8). Seen when the strict burden's action needs a permit nobody holds: the
+model's time stops, but once the strict burden is declared violated, time
+passes and the eventual one is violated. No answer changes in the shipped API
+scenarios. The finding stays open: the model still has no declaration step, and
+`check_obligation()` still says true for both burdens.
 
 **Note (AM-106, 2026-09-26):** T2 can violate a `strict` burden in both
 Kripke builders — neither excludes strict burdens — while the engine

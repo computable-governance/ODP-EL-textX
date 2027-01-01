@@ -9,9 +9,10 @@ adheres to _[Semantic Versioning][semver]_.
 
 ### What a caller must change
 
-- **Handle `null` in one more case on `GET /obligations/{token_name}/status`**: a
-  strict burden that an action in the specification can declare violated. `null`
-  means "not known", and `status` says why.
+- **Handle `null` in two more cases on `GET /obligations/{token_name}/status`**: a
+  strict burden that an action in the specification can declare violated, and an
+  eventual burden beside such a strict burden. `null` means "not known", and
+  `status` says why.
 
 ### Fixed
 
@@ -24,14 +25,19 @@ adheres to _[Semantic Versioning][semver]_.
   every other field is unchanged. In the scenarios the API ships with,
   this changes `refusalRecordBurden` in the two terms-of-engagement scenarios and
   nothing else.
+- The status route no longer answers `compelled: true` for an eventual burden
+  beside such a strict burden. While the strict burden is not done, it stops time
+  in the verifier's model. In the engine, once it is declared violated, time passes
+  again and the eventual burden can be violated. The answer is now `null`, status
+  "time passing after a strict duty is declared violated: not modelled", in both
+  modes, until the strict burden is discharged or violated. A computed `false` and
+  a burden already discharged keep their answers, and every other field is
+  unchanged. No answer changes in the scenarios the API ships with.
 
 ### Known limits
 
-- Only the status route withholds this answer. Direct calls to the verifier
+- Only the status route withholds these answers. Direct calls to the verifier
   (`check_obligation()`) still say true.
-- An eventual burden beside such a strict burden is not covered: the route can
-  still answer `compelled: true` for it, although it can be violated after the
-  declaration.
 
 ## [2.7.0] - 2026-12-27
 
