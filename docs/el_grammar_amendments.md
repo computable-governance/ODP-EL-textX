@@ -14065,3 +14065,63 @@ context file.
 
 **Verification:** 28 new test cases. Full suite: 2791 passed, 1 skipped, 1 deselected,
 1 xfailed.
+
+## 2.7.1-4 (late work on a violated duty)
+
+**Type:** engine fix; two FHIR handlers and routes answer `blocked` in more cases, with no
+code change of their own; no grammar, validator or verifier change. **Status:** confirmed.
+
+**Before.** `discharge_burden()` turned a violated copy of a burden into a discharged one. A
+violation response that had not fired yet then never fired, the status route went from
+`compelled: false` to `compelled: true`, and the FHIR routes answered `discharged`. With one
+holder late and another in time, one call marked both copies as done and named the late holder
+as the actor. A superseded copy, whose duty ended when an alternative was done, was recorded
+as done in the same way. No other act did this: `advance()` and `fire_event()` leave such
+copies alone.
+
+**Now.** The call records work only on an open copy, one that is active or pending. Any other
+copy is left as it is.
+- Only violated or superseded copies, or these with offers nobody has taken: refused. The
+  record is `blocked`, by `system`, with the reason `no open copy of 'X' to record work on:
+  'H' holds it violated`, no token change and no tick. A response that has not fired yet
+  still fires.
+- An open copy beside a violated or superseded one: the open copy is discharged, its holder is
+  the actor, and each closed copy gets the line `discharge 'X' had no effect: 'H' holds it
+  violated` (or `superseded`).
+- One copy already discharged and none open: `ok`, no effect line, as for any repeated report.
+- Unchanged: a call on an active, pending, already discharged, never granted or standing
+  burden, and the refusal when every copy is claimable or lapsed (2.6.0-4).
+- `handle_procedure_event()`, `handle_medication_dispense_event()` and their routes answer
+  `action_taken: "blocked"` with the engine's reason.
+
+**Rationale.** The standard defines a violation as a behaviour contrary to that required by a
+rule (ISO/IEC 15414:2015 §6.3.8). Work done later does not change that the behaviour occurred.
+The token state `violated`, the refusal of late work and the extra effect line are constructs
+of this language, not terms of the standard.
+
+**Consequences.**
+- A late report is refused. It stays in the ledger with its reason, but
+  `accountability_chain()` does not show it, as for every refused record.
+- A violation recorded by mistake, for example from a wrong `as_at`, can no longer be cleared
+  by this call. Correcting one would be its own act by an authorised party.
+- From the start state of the scenarios the API ships with, no call gives a different result.
+
+**Not done.**
+- The act that corrects a violation recorded by mistake.
+- The model keeps one state for each burden name, not one for each holder, so the status route
+  can answer `compelled: true` while one holder's copy is violated. New open finding in
+  `docs/CONCEPTS_INDEX.md`; pinned as a known gap.
+- Who may call `discharge_burden()`: the finding that it bypasses the strict guard with no
+  authorisation stays open.
+
+**Parity.** Rows R34 and R38 of `docs/ENGINE_VERIFIER_PARITY.md` updated, row R39 added.
+
+**Files changed:** `toolchain/el_engine.py`, `toolchain/el_runtime.py` (docstring),
+`toolchain/fhir_event_handler.py` (docstring), `toolchain/el_api.py` (two route
+descriptions), `toolchain/fhir_mapping_table.md`, `tests/test_discharge_violated.py` (new),
+`docs/DSL_TOOLCHAIN_REFERENCE.md`, `docs/ENGINE_VERIFIER_PARITY.md`,
+`docs/CONCEPTS_INDEX.md`, `docs/el_grammar_amendments.md`, `CHANGELOG.md`, and the repository
+context file.
+
+**Verification:** 39 new test cases, 32 of which failed before the change. Full suite: 2830
+passed, 1 skipped, 1 deselected, 1 xfailed.

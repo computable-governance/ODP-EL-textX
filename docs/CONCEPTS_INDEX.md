@@ -7457,6 +7457,12 @@ not scheduled.
 longer discharged, and the record names the holder whose instance was. The
 rest of this finding stays open.
 
+**Addendum (2027-01-01, 2.7.1-4):** violated and superseded instances are no
+longer discharged either; only active and pending ones are. So the call can no
+longer erase a breach. It still discharges an open strict burden with no
+caller identity and no check of authority, and that ends a strict freeze. The
+finding stays open.
+
 ## Separation of duties: the gateway's filler must not fill declarerRole — OPEN FINDING (2026-09-27)
 
 **OPEN FINDING** — recorded in AM-115; a §7.8.2 assignment-rule
@@ -7606,9 +7612,29 @@ at baseline, so no test depends on the behaviour. The "activated" log line
 is also written when nothing changes. Not fixed; proposed as its own
 amendment.
 
-## `discharge_burden()` moves a violated burden to discharged — OPEN FINDING (2026-11-05)
+## `discharge_burden()` moves a violated burden to discharged — OPEN FINDING (2026-11-05), RESOLVED 2027-01-01
 
-**OPEN FINDING** — read from the code, not run. `discharge_burden()`
+**OPEN FINDING (2026-11-05), RESOLVED 2027-01-01 by 2.7.1-4.**
+`discharge_burden()` now discharges only an instance that is active or pending.
+A violated or superseded one is left as it is. With none open and none
+discharged, the call is refused (`blocked`, with the reason and no tick);
+beside an open one, the open one is discharged and the record has the line
+`discharge 'X' had no effect: 'H' holds it violated`. A response that has not
+fired yet still fires, and the two FHIR handlers that use the call answer
+`blocked`. The original text was confirmed by running it before the change, and
+no existing test depended on the behaviour. Covered by
+`tests/test_discharge_violated.py`.
+
+The call can therefore no longer clear a violation recorded by mistake, for
+example from a wrong `as_at`. Correcting one would be its own act by an
+authorised party. It is not built.
+
+The standard defines a violation as a behaviour contrary to that required by a
+rule (ISO/IEC 15414:2015 §6.3.8). The token state `violated`, the refusal of
+late work and the extra line are constructs of this language, not terms of the
+standard. Original text:
+
+Read from the code, not run. `discharge_burden()`
 (`toolchain/el_engine.py:3243-3249`, as of `c716d9d`; line numbers will
 drift) moves every instance of the burden whose state is not `discharged`
 to `discharged`, so a violated instance leaves `violated`. The call returns
@@ -7626,6 +7652,31 @@ goes against that function's docstring, which says 'violated' never reverts,
 and against the reading of Figure A.6 (ISO/IEC 15414:2015, Annex A, normative)
 that no transition leaves the end state. Not checked: whether a test depends
 on the behaviour. Not fixed.
+
+## The model keeps one state for each burden name, not one for each holder — OPEN FINDING (2027-01-01)
+
+**OPEN FINDING** — found while preparing 2.7.1-4. Several parties can hold a
+copy of one burden, each with its own state in the engine. The hybrid model
+keeps one state for the name (`build_kripke_from_runtime()` in
+`toolchain/el_kripke.py`):
+
+- It reads the last copy in the list. With Ann's copy violated and Bob's active
+  it gives `PENDING`; with the same two copies in the other order it gives
+  `VIOLATED`. The status route's answers change with it.
+- Once anybody has discharged the burden, it reads `DISCHARGED`, whatever Ann's
+  copy says. The status route then answers `compelled: true` and
+  `detectable: true`, and the model expects no violation response, although the
+  engine fires one for Ann's breach.
+
+This is older than 2.7.1-4, which neither causes nor repairs it: `advance()` and
+`fire_event()` reach the same state. Related: "A burden with two origins and two
+holders", which is about the static model's single descriptor, and the finding on
+a response to a role with several fillers.
+
+Parity row R39. Two tests in `tests/test_discharge_violated.py` pin it as a known
+gap. Options, not chosen: model one state for each holder's copy, which changes
+the verifier and the size of its models, or withhold the status answers when a
+burden has copies in different states. Not scheduled.
 
 ## `effect pend` then `effect activate` restarts a live burden's deadline — OPEN FINDING (2026-11-05)
 

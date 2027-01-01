@@ -13,9 +13,21 @@ adheres to _[Semantic Versioning][semver]_.
   strict burden that an action in the specification can declare violated, an
   eventual burden beside such a strict burden, and a strict burden that is pending
   with no trigger. `null` means "not known", and `status` says why.
+- **Expect a refusal for a late report.** `discharge_burden()` on a violated or
+  superseded burden is now refused (`blocked`), and
+  `POST /fhir/procedure-events` and `POST /fhir/medication-dispense-events`
+  answer `action_taken: "blocked"`, with the reason in the message. Do not use the
+  call to clear a violation recorded by mistake; there is no call for that.
 
 ### Fixed
 
+- `discharge_burden()` records work only on a burden that is active or pending.
+  Before, it turned a violated burden into a discharged one, and a violation
+  response that had not fired yet never fired. It did the same to a burden that
+  was superseded because an alternative was done. Both now stay as they are. If
+  another holder's copy is open, that copy is discharged, the record names its
+  holder, and an extra line names each violated or superseded copy left alone. A
+  repeated report of work already recorded is still `ok`.
 - The status route no longer answers `compelled: true` for a strict burden that
   some action declares violated (`declares_violation_of`). The engine lets an
   authorised party declare such a burden violated once its deadline has passed;
@@ -51,6 +63,11 @@ adheres to _[Semantic Versioning][semver]_.
   no trigger, although it can be violated, and for an eventual burden that is itself
   pending with no trigger beside a strict one in force, although no act
   discharges it.
+- The verifier keeps one state for each burden name, not one for each holder. When
+  one holder has violated a burden and another has discharged their copy, the status
+  route still answers `compelled: true`.
+- A violation recorded by mistake cannot be corrected. That would need its own act by
+  an authorised party, which is not built.
 
 ## [2.7.0] - 2026-12-27
 

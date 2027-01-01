@@ -311,7 +311,10 @@ or lapsed burden. All of 2.6.0-N is in release 2.7.0. Then 2.7.1-1: it
 withholds `compelled: true` for a strict burden that some action declares
 violated. Then 2.7.1-2: also for an eventual burden beside such a strict one.
 Then 2.7.1-3: also for a strict burden that is pending with no `triggered_by`
-(parity row R37).
+(parity row R37). Then 2.7.1-4: `discharge_burden()` discharges only active and
+pending copies; a violated or superseded one stays as it is, and the call is
+refused when no copy is open or discharged (parity row R34; R39 is the model's
+one state for each burden name).
 
 ### 5.7 Role fulfilment (AM-114)
 `obj fills role` in a Community or Federation body (§7.8.2; the AM-40
@@ -545,9 +548,9 @@ PolicyEnvelope is checked by the validator only (`envelope-membership`,
   one `[W-strict-precondition]`.
 - **Engine and verifier parity.** `docs/ENGINE_VERIFIER_PARITY.md` sets
   each engine rule beside the Kripke rule that models it. It is partial:
-  it has rows R1 to R38 (R1 to R18: deadlines,
+  it has rows R1 to R39 (R1 to R18: deadlines,
   the clock, policy values, preconditions, standing duties; R19:
-  policy-fed deadlines; R20 to R38: later changes, listed in its header).
+  policy-fed deadlines; R20 to R39: later changes, listed in its header).
 
 **2.2.0 additions** (entries 2.2.0-1 to 2.2.0-13 in
 `docs/el_grammar_amendments.md`; full text in the same sections of

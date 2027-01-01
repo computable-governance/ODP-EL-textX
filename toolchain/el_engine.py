@@ -3447,17 +3447,24 @@ def discharge_burden(
     reinstate's unconditional-advance convention, not check_live_violations'
     poll-safe exception (this is a real external call, not a repeatable
     poll). When multiple TokenInstances share burden_name (e.g. cloned to
-    several holders), all of them are discharged together, except those
-    already discharged and, 2.6.0-4, those claimable or lapsed. actor_name
-    is the first holder whose instance this call discharged; if it
-    discharged none, the first holder of an instance already discharged; and
-    'system' if there is no instance.
+    several holders), every open one (active or pending) is discharged, and
+    any other is left as it is. actor_name is the first holder whose instance
+    this call discharged; if it discharged none, the first holder of an
+    instance already discharged; and 'system' if there is no instance, or if
+    the call is refused because none is open.
 
     2.6.0-4: a claimable or lapsed instance is an offer its holder has not
-    taken, so there is no work of theirs to record, and it is left as it is.
-    If every instance is claimable or lapsed, the call is refused: outcome
-    'blocked' with the reason, no token change and no tick. claim() takes an
-    offer.
+    taken, so there is no work of theirs to record. If every instance is
+    claimable or lapsed, the call is refused: outcome 'blocked' with the
+    reason, no token change and no tick. claim() takes an offer.
+
+    A breach stays a breach: a violated instance is not discharged by work
+    reported late, so a ViolationResponse that has not fired yet still fires.
+    A superseded instance ended when another duty was done. When an open
+    instance is discharged beside them, each gets a "had no effect" line.
+    With no instance open and none discharged, the call is refused in the
+    same way, naming who holds what. So this call cannot clear a violation
+    recorded by mistake.
     """
     token_el = None
     for el in spec.elements:
@@ -3491,11 +3498,13 @@ def discharge_burden(
         return _blocked(state, "system", f"discharge:{burden_name}",
                         f"nobody has taken '{burden_name}', so there is no work to "
                         f"record: {held}", tick)
-    newly_discharged = [t for t in matching
-                        if t.state not in ("discharged", "claimable", "lapsed")]
-    # With nothing newly discharged, a copy here is already discharged: the
-    # refusal above took the case where every copy is claimable or lapsed.
+    newly_discharged = [t for t in matching if t.state in ("active", "pending")]
     already = [t for t in matching if t.state == "discharged"]
+    # Late work does not undo a breach, and a superseded duty has ended.
+    if matching and not newly_discharged and not already:
+        held = _list_and([f"'{t.holder}' holds it {t.state}" for t in matching])
+        return _blocked(state, "system", f"discharge:{burden_name}",
+                        f"no open copy of '{burden_name}' to record work on: {held}", tick)
     holder = (newly_discharged or already)[0].holder if matching else "system"
 
     # AM-78: no strict-mode guard here — a successful call always discharges
@@ -3506,6 +3515,9 @@ def discharge_burden(
         discharged_names.append(burden_name)
         holders = sorted({t.holder for t in newly_discharged})
         effects_log.append(f"discharged burden '{burden_name}' (holder(s): {', '.join(holders)})")
+        effects_log.extend(
+            f"discharge '{burden_name}' had no effect: '{t.holder}' holds it {t.state}"
+            for t in matching if t.state in ("violated", "superseded"))
 
     new_state = state.with_tokens(tokens).with_tick(tick + 1)
     record = TransitionRecord(

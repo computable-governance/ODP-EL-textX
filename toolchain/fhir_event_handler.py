@@ -511,8 +511,9 @@ def handle_procedure_event(
           two sub-cases at the engine level; neither does this handler.
         - TransitionRecord.outcome 'blocked' -> "blocked", with the engine's
           reason in the message (2.6.0-4): nobody has taken the burden
-          (every instance claimable or lapsed), or it is a standing duty.
-          Nothing changed.
+          (every instance claimable or lapsed), it is a standing duty, or
+          the report came too late (no instance open, one violated or
+          superseded). Nothing changed.
         - discharge_burden() raises KeyError (burden_name not declared as
           a DeonticToken at all, or declared with a kind other than
           'burden') -> "unknown_burden". Caught here, not propagated —

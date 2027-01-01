@@ -2369,14 +2369,31 @@ standard has the burden and the declaration (§6.6.5).
   refused while an enrolled holder has an active strict burden, as
   `advance_clock()` is; that blocked record carries the burden's
   `for_action` as its action name
-- Recording work from outside: `discharge_burden()` records work only on a
-  burden somebody has taken. It leaves a claimable or lapsed copy as it is
-  and names the holder whose copy it discharged. If every copy is claimable
-  or lapsed it is refused (`blocked`, with the reason and no tick): call
-  `claim()` first. A report that was already recorded is still `ok` and
-  changes nothing. `POST /fhir/procedure-events` and
-  `POST /fhir/medication-dispense-events` answer `action_taken: "blocked"`
-  with the reason in the message, also for a standing duty
+- Recording work from outside: `discharge_burden()` records work only on an
+  open copy of a burden, one that is active or pending, and names the holder
+  whose copy it discharged. It leaves every other copy as it is.
+  - Nobody has taken the burden (every copy claimable or lapsed): refused
+    (`blocked`, with the reason and no tick). Call `claim()` first.
+  - No copy is open or discharged, and one is violated or superseded: refused
+    in the same way, for example `no open copy of 'X' to record work on: 'H'
+    holds it violated`. A breach stays a breach, and a violation response that
+    has not fired yet still fires. The report stays in the ledger, but
+    `accountability_chain()` does not show refused records.
+  - One copy is open and another is violated or superseded: the open one is
+    discharged, and the record has the extra line `discharge 'X' had no
+    effect: 'H' holds it violated`.
+  - A copy is already discharged and none is open: still `ok`, and nothing
+    but the tick changes.
+
+  `POST /fhir/procedure-events` and `POST /fhir/medication-dispense-events`
+  answer `action_taken: "blocked"` with the reason in the message when the
+  call is refused, also for a standing duty. A violation recorded by mistake,
+  for example from a wrong `as_at`, can no longer be cleared by this call.
+  Correcting one would be its own act by an authorised party; it is not
+  built. The standard defines a violation as a behaviour contrary to that
+  required by a rule (ISO/IEC 15414:2015 §6.3.8). The token state `violated`,
+  the refusal of late work and the extra line are constructs of this
+  language, not terms of the standard
 - `setting_behaviour` and `community_object` (2.0.0): both are parsed, and
   `community_object` is validated (its `abstracts` community must be
   declared), but nothing reads either at runtime or in the verifier.
@@ -2497,11 +2514,16 @@ standard has the burden and the declaration (§6.6.5).
   discharges. Permits and embargoes move in any state. The hybrid verifier
   still moves the holder of a finished burden (row R35 of
   [ENGINE_VERIFIER_PARITY.md](ENGINE_VERIFIER_PARITY.md))
-- `discharge_burden()` moves a violated burden to discharged. Re-activating
-  a pended burden restarts its duration deadline, so an actor who may perform
-  both `effect pend` and `effect activate` can postpone a violation
-  indefinitely; a pend that keeps the remaining time is not built. Both are
-  open findings in [CONCEPTS_INDEX.md](CONCEPTS_INDEX.md).
+- `discharge_burden()` leaves a violated or superseded burden as it is (see
+  "Recording work from outside" above). With two copies of one burden, the
+  verifier still keeps one state for the name, so it can read the burden as
+  discharged while one holder's copy is violated (row R39 of
+  [ENGINE_VERIFIER_PARITY.md](ENGINE_VERIFIER_PARITY.md); open finding in
+  [CONCEPTS_INDEX.md](CONCEPTS_INDEX.md))
+- Re-activating a pended burden restarts its duration deadline, so an actor
+  who may perform both `effect pend` and `effect activate` can postpone a
+  violation indefinitely; a pend that keeps the remaining time is not built.
+  This is an open finding in [CONCEPTS_INDEX.md](CONCEPTS_INDEX.md).
 
 **Found by running contract clauses (v2.0.0 and 2.1.0):**
 
