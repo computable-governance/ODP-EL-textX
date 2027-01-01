@@ -6345,13 +6345,26 @@ case: a strict burden any of whose discharging actions requires a permit
 with a time limit gets `compelled: null` and status "permit time limit:
 not modelled", in both modes (parity row R28; see "Permit time limits
 (2.5.0)" in `docs/DSL_TOOLCHAIN_REFERENCE.md`). Other strict burdens keep
-`compelled` as computed, including those a declaration can violate (R8).
+`compelled` as computed, including those a declaration can violate (R8;
+changed by 2.7.1-1, below).
 
 **Update (2.5.0-2).** A second case is withheld: a strict burden whose
 discharging action requires a permit granted by an Authorization that a
 violation response names in `suspends:` or `expires:` (status "permit
 suspension or expiry by a response: not modelled", parity row R31). A permit
 named only by `revokes:` is not covered.
+
+**Update (2.7.1-1).** The status route now also withholds a computed
+`compelled: true` for a strict burden that some action in the specification
+declares violated: `compelled: null`, status "violation declaration of the
+burden: not modelled", in both modes (parity row R8). In the shipped API
+scenarios this is `refusalRecordBurden` in both terms-of-engagement
+scenarios. The finding stays open: the model still has no declaration step,
+`check_obligation()` still says true, and an eventual burden beside such a
+strict one is not covered. Seen when the strict burden's action needs a
+permit nobody holds: the eventual burden is `compelled: true` in both
+modes, but once the strict one is declared violated, time passes and the
+eventual one is violated.
 
 **Note (AM-106, 2026-09-26):** T2 can violate a `strict` burden in both
 Kripke builders — neither excludes strict burdens — while the engine
@@ -6950,9 +6963,9 @@ agent access scenario are now API scenarios (`public_data_portal`,
 `external_agent_access`), each configured at k = 480 ("72 hours" = 4,320
 steps → 9), covered by the k-equals-suggestion test. The status endpoint
 also takes `mode=spec`: for the portal at k = 480 it gives the static
-reading (recording compelled; review and notification fail with the
-deadline violation), while the default hybrid mode still reports the
-revoke/reinstate cycle (see "Hybrid AF counterexample is the
+reading (recording compelled, withheld as `null` since 2.7.1-1; review and
+notification fail with the deadline violation), while the default hybrid
+mode still reports the revoke/reinstate cycle (see "Hybrid AF counterexample is the
 revoke/reinstate cycle at any deadline scale"). Still open: every other
 endpoint builds at k = 1; the default horizon itself.
 
@@ -7753,6 +7766,10 @@ a burden.
 R36 to R38). One of them does apply to a published specification: in
 `erequesting_claiming`, a provider's lapsed burden is no longer `detectable: true` on
 the status route.
+
+**Update (2.7.1-1).** Nor does the withholding for a strict burden that a declaration can
+violate (parity row R8). It does apply to published specifications, for example to
+`refusalRecordBurden` in both terms-of-engagement scenarios.
 
 ---
 

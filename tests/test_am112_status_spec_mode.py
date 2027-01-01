@@ -6,9 +6,10 @@ GET /obligations/{token}/status takes mode=spec (static model of the active
 scenario's .el file) or mode=hybrid (default, anchored to the runtime), as
 GET /kripke/witness does, and reports the mode. For the public data portal
 at its configured k = 480, spec mode gives the static terms-of-engagement
-reading: recording holds; review and notification fail with a deadline
-violation. Hybrid mode's counterexample is still the revoke/reinstate cycle
-(see the hybrid-cycle finding in docs/CONCEPTS_INDEX.md).
+reading: recording is withheld (the verifier's own answer is still true,
+but a declaration can violate that burden); review and notification fail
+with a deadline violation. Hybrid mode's counterexample is still the
+revoke/reinstate cycle (see the hybrid-cycle finding in docs/CONCEPTS_INDEX.md).
 """
 import contextlib
 import io
@@ -45,7 +46,9 @@ def test_portal_spec_mode_gives_static_reading(pin):
     pin("public_data_portal")
     record = _quiet(el_api.get_obligation_status, "refusalRecordBurden", mode="spec")
     assert (record.mode, record.deadline_scale) == ("spec", 480)
-    assert record.compelled is True
+    # Withheld, because the watchdog can declare this strict burden violated.
+    assert record.compelled is None
+    assert record.status == "violation declaration of the burden: not modelled"
     for token in ("refusalReviewBurden", "incidentNotificationBurden"):
         resp = _quiet(el_api.get_obligation_status, token, mode="spec")
         assert resp.compelled is False

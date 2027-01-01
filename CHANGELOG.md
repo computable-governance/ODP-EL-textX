@@ -5,6 +5,34 @@ All _notable_ changes to this project will be documented in this file.
 The format is based on _[Keep a Changelog][keepachangelog]_, and this project
 adheres to _[Semantic Versioning][semver]_.
 
+## [Unreleased]
+
+### What a caller must change
+
+- **Handle `null` in one more case on `GET /obligations/{token_name}/status`**: a
+  strict burden that an action in the specification can declare violated. `null`
+  means "not known", and `status` says why.
+
+### Fixed
+
+- The status route no longer answers `compelled: true` for a strict burden that
+  some action declares violated (`declares_violation_of`). The engine lets an
+  authorised party declare such a burden violated once its deadline has passed;
+  the verifier has no step for that, so its answer did not cover it. The answer is
+  now `null`, status "violation declaration of the burden: not modelled", in both
+  modes. A computed `false` and a burden already discharged keep their answers, and
+  every other field is unchanged. In the scenarios the API ships with,
+  this changes `refusalRecordBurden` in the two terms-of-engagement scenarios and
+  nothing else.
+
+### Known limits
+
+- Only the status route withholds this answer. Direct calls to the verifier
+  (`check_obligation()`) still say true.
+- An eventual burden beside such a strict burden is not covered: the route can
+  still answer `compelled: true` for it, although it can be violated after the
+  declaration.
+
 ## [2.7.0] - 2026-12-27
 
 This release adds a second reference scenario and fixes records and status

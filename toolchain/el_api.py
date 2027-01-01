@@ -40,6 +40,7 @@ from el_engine import (
 from el_engine import _embargo_coverage, _embargo_covers  # AM-102
 from el_engine import _role_refusal  # AM-114
 from el_engine import _declaration_action_names  # AM-115
+from el_engine import _declaration_actions
 from el_engine import DeadlineClock, not_judged_date_burdens  # 2.1.0-9
 from el_engine import discharging_actions, precondition_text  # 2.1.0-14
 from el_engine import _standing_names  # 2.1.0-20
@@ -546,6 +547,8 @@ class ObligationStatusResponse(BaseModel):
     # 2.5.0-2: null for one whose permit a violation response suspends or expires (R31).
     # 2.6.0-6 to 2.6.0-8: null in the cases of _reported_answers() (R36 to R38);
     # `detectable` can be null there too.
+    # Null too, when computed true, for a strict burden that an action can declare
+    # violated (R8).
     compelled: Optional[bool]     # AF satisfied — architecturally guaranteed
     detectable: Optional[bool]    # EF satisfied — possible on at least one path
     # AM-104: which property `compelled` reports — "AF" from w0, or
@@ -557,9 +560,10 @@ class ObligationStatusResponse(BaseModel):
     # the answer depends on what happens after the horizon). Never set
     # when compelled is True. When compelled is null: "standing duty: not
     # modelled" (2.1.0-20), "permit time limit: not modelled" (2.5.0-1),
-    # "permit suspension or expiry by a response: not modelled" (2.5.0-2) or
-    # one of the five *_NOT_MODELLED texts of 2.6.0-6 to 2.6.0-8. The one for a
-    # superseded or lapsed burden is also set when only `detectable` is null.
+    # "permit suspension or expiry by a response: not modelled" (2.5.0-2), one
+    # of the five *_NOT_MODELLED texts of 2.6.0-6 to 2.6.0-8 (the one for a
+    # superseded or lapsed burden is also set when only `detectable` is null) or
+    # "violation declaration of the burden: not modelled" (R8).
     status: Optional[str] = None
     horizon: int                  # AM-104: steps explored beyond the anchored world
     # AM-110: deadline scale factor k the model was built with (1 = unscaled;
@@ -1033,7 +1037,14 @@ def get_objective_reachable(community_name: str) -> ObjectiveReachableResponse:
         "any_discharged group with another member still open ('alternative "
         "duty done first: not modelled'). In these last four a computed false "
         "stays, and a burden already discharged keeps its answers. "
-        "'witness_path' is absent when 'detectable' is null."
+        "'witness_path' is absent when 'detectable' is null. 2.7.1: a computed "
+        "'compelled' true is also null for a strict burden that some action in "
+        "the specification declares violated (declares_violation_of), in both "
+        "modes and whether or not the declaration would be accepted now "
+        "('violation declaration of the burden: not modelled'): the model has "
+        "no step for a declaration. A computed false stays, a burden already "
+        "discharged keeps its answer, and 'detectable' and the paths stay as "
+        "computed."
     ),
 )
 def get_obligation_status(
@@ -1107,8 +1118,9 @@ def get_obligation_status(
     # 2.5.0-1: the model has no permit time (parity row R28), so `compelled`
     # is withheld for such a burden. 2.5.0-2: likewise for a permit a violation
     # response suspends or expires (parity row R31). 2.6.0-6 to 2.6.0-8: further
-    # cases, two of which withhold `detectable` too (R36 to R38). Everything
-    # else stays as computed.
+    # cases, two of which withhold `detectable` too (R36 to R38), and a
+    # strict burden that an action can declare violated (R8). Everything else
+    # stays as computed.
     compelled, detectable, withheld = _reported_answers(
         source_spec, km, token_name,
         _runtime.current_state().tokens if mode == "hybrid" else None,
@@ -1573,6 +1585,7 @@ CLAIM_NOT_MODELLED = "claim of the burden: not modelled"  # 2.6.0-7
 STRICT_CLOCK_NOT_MODELLED = "time passing beside a strict duty not in force: not modelled"  # 2.6.0-7
 ALTERNATIVE_NOT_MODELLED = "alternative duty done first: not modelled"  # 2.6.0-7
 CLOSED_DUTY_NOT_MODELLED = "superseded or lapsed duty: not modelled"  # 2.6.0-8
+DECLARED_VIOLATION_NOT_MODELLED = "violation declaration of the burden: not modelled"  # parity row R8
 CLOSED_STATES = ("superseded", "lapsed")
 
 
@@ -1679,7 +1692,7 @@ def _start_states(spec, live) -> Dict[str, Tuple[str, str]]:
 
 def _true_withheld(spec, km, name: str, states: Dict[str, Tuple[str, str]]) -> Optional[str]:
     """2.6.0-7 (parity row R37): why a computed `compelled: true` proves
-    nothing, or None. Three cases, all for a burden not discharged yet:
+    nothing, or None. Four cases, all for a burden not discharged yet:
 
     - it is only on offer: the model may treat it as taken, and nobody has to
       claim it;
@@ -1687,7 +1700,12 @@ def _true_withheld(spec, km, name: str, states: Dict[str, Tuple[str, str]]) -> O
       offer, superseded or lapsed is in the model as if in force. That stops
       the model's time, and not the engine's, so the deadline does run out;
     - it has an alternative in an any_discharged group that is still open. If
-      that is done first, this one is superseded and never discharged."""
+      that is done first, this one is superseded and never discharged;
+    - it is strict and some action in the specification declares it violated
+      (`declares_violation_of`, parity row R8). The model has no step for a
+      declaration. Whether the engine would accept the declaration today does
+      not matter, since permits and role fillers can change. Last, so that the
+      texts above keep their precedence."""
     start = km.initial.obligation_dict()
     if start.get(name) == ObligationState.DISCHARGED:
         return None
@@ -1705,6 +1723,8 @@ def _true_withheld(spec, km, name: str, states: Dict[str, Tuple[str, str]]) -> O
                 and states.get(other, ("active", ""))[0] in ("active", "pending", "claimable")
                 for other in members):
             return ALTERNATIVE_NOT_MODELLED
+    if states[name][1] == "strict" and name in _declaration_actions(spec):
+        return DECLARED_VIOLATION_NOT_MODELLED
     return None
 
 

@@ -810,7 +810,7 @@ stays <code>compelled: true</code>.</p>
 <h2>What this does not close</h2>
 <ul>
   <li>The recommended action (its route, and the one execute-action returns) and <code>GET /kripke/witness</code> still offer the refused path. Only the status route withholds.</li>
-  <li><code>compelled</code> stays as computed for a strict burden that a declaration can violate (parity row R8), or whose discharging action has a precondition (R11).</li>
+  <li><code>compelled</code> stays as computed for a strict burden whose discharging action has a precondition (parity row R11). For a strict burden that a declaration can violate (R8), a computed true is withheld since 2.7.1, with its own status.</li>
   <li><code>detectable</code> can be falsely true, because the model's discharge path can need a use the engine refuses (R28).</li>
   <li>A date limit with no <code>DeadlineClock</code> is never judged, so it never takes effect. The status route still withholds <code>compelled</code> for it.</li>
   <li>The withholding finds the burden among top-level tokens only. For a burden declared inline in a role, the status route answers 404.</li>

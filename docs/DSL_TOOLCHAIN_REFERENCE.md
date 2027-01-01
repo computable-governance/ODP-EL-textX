@@ -1767,9 +1767,10 @@ there stays `compelled: true`.
 - The recommended action (its route, and the one execute-action returns)
   and `GET /kripke/witness` still offer the refused path: only the status
   route withholds.
-- `compelled` stays as computed for a strict burden that a declaration can
-  violate (parity row R8) or whose discharging action has a precondition
-  (R11).
+- `compelled` stays as computed for a strict burden whose discharging action
+  has a precondition (parity row R11). For a strict burden that a
+  declaration can violate (R8) a computed true is withheld since 2.7.1; see
+  "When the status route gives no answer".
 - `detectable` can be falsely true: the model's discharge path can need a
   use the engine refuses (R28).
 - A date limit with no `DeadlineClock` is never judged, so it never bites;
@@ -2295,12 +2296,16 @@ treat `null` as "not known", not as `false`.
 | `claim of the burden: not modelled` (2.7.0) | A burden only on offer: nobody has to claim it | null if computed true | as computed |
 | `time passing beside a strict duty not in force: not modelled` (2.7.0) | A burden beside a strict one that is on offer, superseded or lapsed | null if computed true | as computed |
 | `alternative duty done first: not modelled` (2.7.0) | A member of an `any_discharged` group with another member still open | null if computed true | as computed |
+| `violation declaration of the burden: not modelled` (2.7.1) | A strict burden that some action in the specification declares violated (`declares_violation_of`), also where the engine would refuse the declaration today | null if computed true | as computed |
 
-In the last four cases a computed `false` is right and stays, and a burden
+In the last five cases a computed `false` is right and stays, and a burden
 already discharged keeps its answers. `witness_path` is absent when
 `detectable` is null. The other routes and direct calls to the verifier do
-not withhold anything for these cases. Parity rows R36 to R38 give the
-reasons and what is not covered.
+not withhold anything for these cases. Parity rows R8 and R36 to R38 give
+the reasons and what is not covered.
+
+If several cases apply, the route gives one `status` text. The declaration
+text comes last, so it appears only when no other case applies.
 
 ---
 

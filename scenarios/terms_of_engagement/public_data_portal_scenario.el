@@ -104,10 +104,12 @@ embargo noCircumventionEmbargo {
     description: "Once refused, no alternative path to the same data (different endpoint, proxy, third-party service)"
 }
 
-// Compelled: discharged by the gateway in the same step as the refusal.
+// Strict: to be discharged by the gateway in the same step as the refusal.
 // AM-115: if it is not, the refusal freezes the community (strict); once
 // the deadline has passed, the watchdog declares the burden violated,
-// which ends the freeze and fires unrecordedRefusalResponse.
+// which ends the freeze and fires unrecordedRefusalResponse. The verifier
+// does not model the declaration, so the status route gives
+// compelled: null for this burden, not true.
 burden refusalRecordBurden {
     for_action: "recordRefusal"
     state: pending
@@ -487,8 +489,8 @@ commitment OperatorAcceptsTerms {
 }
 
 // The agency is accountable for recording and reviewing refusals;
-// discharge is delegated to the gateway (compelled) and the security
-// contact (detectable). Role-held burdens are not visible to the verifier
+// discharge is delegated to the gateway (strict) and the security
+// contact (eventual). Role-held burdens are not visible to the verifier
 // (see GAP-6), and this chain is the better model anyway.
 commitment AgencyRecordsRefusals {
     by: DataAgency

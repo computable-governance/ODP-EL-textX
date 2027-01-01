@@ -147,9 +147,17 @@ per burden, from the hybrid model built on the live runtime.
 
 | Burden | Reading | Plain-language badge |
 | --- | --- | --- |
-| refusalRecordBurden | AF true (bounded response holds) | Guaranteed |
+| refusalRecordBurden | AF withheld (`compelled: null`), EF true | Not known: the watchdog can declare it violated |
 | refusalReviewBurden | AF false, EF true | Detectable only |
 | incidentNotificationBurden | AF false, EF true | Detectable only |
+
+**Update (2.7.1-1):** the badge for refusalRecordBurden was "Guaranteed".
+The verifier's own answer is still true (bounded response holds), but the
+model has no step for a violation declaration, so
+`/obligations/{token}/status` now answers `compelled: null`, status
+"violation declaration of the burden: not modelled". The panel must show
+null as "not known", not as false. Once the refusal is recorded, the burden
+is discharged; label it from the token panel, as above.
 
 **Finding (AM-103 follow-up, 2026-09-26), resolved by AM-104:** before
 AM-104 nothing in the engine read `response_kind`, and

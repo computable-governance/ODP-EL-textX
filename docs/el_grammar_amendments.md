@@ -13918,3 +13918,49 @@ used the one an earlier test had left), `docs/DSL_TOOLCHAIN_REFERENCE.md`,
 
 **Verification:** 6 new test cases. Full suite: 2697 passed, 1 skipped, 1 deselected,
 1 xfailed, in normal order and in six groups.
+
+## 2.7.1-1 (declared strict duty)
+
+**Type:** status route change; no grammar, validator, engine or verifier change.
+**Status:** confirmed.
+
+**Before.** The engine's clock never violates a strict burden, but an authorised party can
+declare it violated once its deadline has passed (`declares_violation_of`, a declaration,
+§6.6.5). The strict mode and that clause are constructs of this language, not terms of the
+standard. The model has no step for the declaration, so the status route answered
+`compelled: true` for an obligation that could still end as violated.
+
+**Now.** When the computed answer is true, the burden is strict and not discharged yet, and
+some action in the specification declares it violated, the route answers `compelled: null`,
+status "violation declaration of the burden: not modelled", in both modes.
+- The rule reads the specification for the declaration, not the state. The answer is also
+  withheld where the engine would refuse the declaration today: nobody holds its permit,
+  nobody fills its role, the only declarer holds the burden, or the deadline is a date or
+  absent. Permits and role fillers can change.
+- It is the last case checked, so no existing status text changes.
+- A computed `false` stays, `detectable` and the paths stay as computed, and a burden
+  already discharged keeps its answer. Standing and eventual burdens are unchanged.
+
+**Consequences.** In the scenarios the API ships with, the answer changes for
+`refusalRecordBurden` in the two terms-of-engagement scenarios and for no other burden. One
+existing test expected `true` there and now expects `null`. Code that calls the verifier
+directly still gets the computed answer.
+
+**Not done.** The model still has no declaration step, and `check_obligation()` still says
+true. An eventual burden beside such a strict one is not covered: after the declaration time
+passes again and the eventual burden can be violated, while the route can say
+`compelled: true` (see "Strict mode, model vs deployment" in `docs/CONCEPTS_INDEX.md`).
+
+**Parity.** Row R8 of `docs/ENGINE_VERIFIER_PARITY.md` updated.
+
+**Files changed:** `toolchain/el_api.py`, `tests/test_status_withheld_true.py`,
+`tests/test_am112_status_spec_mode.py`, comments in
+`scenarios/terms_of_engagement/external_agent_access_scenario.el` and
+`scenarios/terms_of_engagement/public_data_portal_scenario.el`,
+`docs/DSL_TOOLCHAIN_REFERENCE.md`, `docs/ENGINE_VERIFIER_PARITY.md`,
+`docs/CONCEPTS_INDEX.md`, `docs/design_notes/DN_019_incident_simulator_storyboard.md`,
+`docs/explainers/permit_time_limits.html`, `docs/el_grammar_amendments.md`, `CHANGELOG.md`,
+and the repository context file.
+
+**Verification:** 27 new test cases. Full suite: 2724 passed, 1 skipped, 1 deselected,
+1 xfailed.
