@@ -5,7 +5,10 @@ All _notable_ changes to this project will be documented in this file.
 The format is based on _[Keep a Changelog][keepachangelog]_, and this project
 adheres to _[Semantic Versioning][semver]_.
 
-## [Unreleased]
+## [2.7.1] - 2027-01-01
+
+This release fixes answers of the status route that were wrong without saying
+so, and the record of work that is reported late.
 
 ### What a caller must change
 
@@ -68,6 +71,13 @@ adheres to _[Semantic Versioning][semver]_.
   route still answers `compelled: true`.
 - A violation recorded by mistake cannot be corrected. That would need its own act by
   an authorised party, which is not built.
+- Still open: only the status route withholds the answers listed under 2.7.0. The
+  witness route, the recommended action and direct calls to the verifier use the
+  model as it is.
+- Still open: a wrong `compelled: true` answer, recorded as an open finding in
+  [docs/CONCEPTS_INDEX.md](docs/CONCEPTS_INDEX.md), for a burden that a
+  commitment and a violation response give to two different parties with no
+  delegation.
 
 ## [2.7.0] - 2026-12-27
 
@@ -857,6 +867,7 @@ notes) is [docs/el_grammar_amendments.md](docs/el_grammar_amendments.md).
   scope, and the `domain_scope` field on an Authorization is not checked.
 
 
+[2.7.1]: https://github.com/computable-governance/ODP-EL-textX/releases/tag/v2.7.1
 [2.7.0]: https://github.com/computable-governance/ODP-EL-textX/releases/tag/v2.7.0
 [2.6.0]: https://github.com/computable-governance/ODP-EL-textX/releases/tag/v2.6.0
 [2.5.1]: https://github.com/computable-governance/ODP-EL-textX/releases/tag/v2.5.1
